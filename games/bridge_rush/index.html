@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0A0A0D">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>МОСТ ИЗ РЕКЛАМЫ — НАВАЙБКОЖЕНО</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230A0A0D'/%3E%3Crect x='8' y='14' width='48' height='36' rx='9' fill='%23C6FF2E' transform='rotate(-4 32 32)'/%3E%3Cpolygon points='35,18 22,34 31,34 29,46 42,30 33,30' fill='%230A0C10'/%3E%3C/svg%3E">
+  <script src="https://telegram.org/js/telegram-web-app.js" onerror="void 0"></script>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-grid"></div>
+    <div class="ambient-glow ambient-glow--lime"></div>
+    <div class="ambient-glow ambient-glow--blue"></div>
+  </div>
+
+  <main id="app-shell" class="app-frame">
+    <!-- Three.js WebGL Canvas Host -->
+    <div id="game-container" class="game-container"></div>
+
+    <!-- GPU-accelerated Kinetic Speedlines & Drive Edge Flash -->
+    <div id="fx-speedlines" class="fx-speedlines" aria-hidden="true"></div>
+    <div id="fx-drive-flash" class="fx-drive-flash" aria-hidden="true"></div>
+
+    <!-- 2D Projected Floating VFX Popups -->
+    <div id="vfx-layer" class="vfx-layer" aria-hidden="true"></div>
+
+    <!-- ==================== IN-GAME HUD ==================== -->
+    <section id="hud" class="hud hidden" aria-label="Игровой интерфейс">
+      <div class="hud-top">
+        <div class="hud-progress-card">
+          <div class="hud-progress-head">
+            <span id="hud-level" class="hud-level">ВОЛНА 1</span>
+            <span id="hud-mode-tag" class="hud-mode-tag hidden">БОТ</span>
+          </div>
+          <div class="hud-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100">
+            <div id="hud-progress-fill" class="hud-progress-fill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="hud-actions">
+          <button id="btn-mute" class="icon-btn" type="button" aria-label="Звук">
+            <svg class="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+            <svg class="icon-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <line x1="23" y1="9" x2="17" y2="15"></line>
+              <line x1="17" y1="9" x2="23" y2="15"></line>
+            </svg>
+          </button>
+          <button id="btn-pause" class="icon-btn" type="button" aria-label="Пауза">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="6" y="4" width="4.5" height="16" rx="1.4"></rect>
+              <rect x="13.5" y="4" width="4.5" height="16" rx="1.4"></rect>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="hud-stats-row">
+        <div class="hud-pill hud-pill--squad" title="Отряд">
+          <svg class="hud-pill-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 12a4.2 4.2 0 1 0 0-8.4 4.2 4.2 0 0 0 0 8.4zm0 2c-3.8 0-7 2-7 4.6V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-1.4c0-2.6-3.2-4.6-7-4.6z"></path>
+          </svg>
+          <span id="hud-squad" class="hud-stat-val">1</span>
+        </div>
+
+        <div class="hud-pill hud-pill--coins" title="Монеты">
+          <svg class="hud-pill-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5"></circle>
+            <circle cx="12" cy="12" r="5.8" fill="none" stroke="#0A0A0D" stroke-width="1.8" opacity="0.45"></circle>
+          </svg>
+          <span id="hud-coins" class="hud-stat-val">0</span>
+        </div>
+
+        <div class="hud-pill hud-pill--weapon" title="Оружие">
+          <svg class="hud-pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+          </svg>
+          <span id="hud-weapon" class="hud-weapon-name">Пистолет</span>
+        </div>
+      </div>
+
+      <!-- Boss Health Bar -->
+      <div id="hud-boss-bar" class="hud-boss-bar hidden" aria-live="polite">
+        <div class="hud-boss-head">
+          <span class="hud-boss-skull" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 2C7 2 3 5.8 3 10.6c0 2.7 1.3 5 3.3 6.5V20a1 1 0 0 0 1 1h9.4a1 1 0 0 0 1-1v-2.9c2-1.5 3.3-3.8 3.3-6.5C21 5.8 17 2 12 2zm-3 10.5a1.8 1.8 0 1 1 0-3.6 1.8 1.8 0 0 1 0 3.6zm6 0a1.8 1.8 0 1 1 0-3.6 1.8 1.8 0 0 1 0 3.6z"></path>
+            </svg>
+          </span>
+          <span id="hud-boss-name" class="hud-boss-name">МЕГА-БОСС</span>
+          <span id="hud-boss-hp-text" class="hud-boss-hp-text"></span>
+        </div>
+        <div class="hud-boss-track">
+          <div id="hud-boss-fill" class="hud-boss-fill" style="width: 100%"></div>
+        </div>
+      </div>
+
+      <!-- Right-aligned Combo & Drive Streak Cluster (zero layout shift) -->
+      <div class="hud-streak-stack">
+        <!-- Dynamic Combo Counter -->
+        <div id="hud-combo" class="hud-combo hidden" aria-live="polite">×2 COMBO</div>
+
+        <!-- Drive / Overdrive Pill & Meter -->
+        <div id="hud-drive-pill" class="hud-drive-pill hidden" aria-live="polite">
+          <div class="hud-drive-head">
+            <svg class="hud-drive-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <polygon points="13 2 3 14 11.5 14 10.5 22 21 10 12.5 10 13 2"></polygon>
+            </svg>
+            <span id="hud-drive-label" class="hud-drive-label">ДРАЙВ!</span>
+          </div>
+          <div class="hud-drive-meter" aria-hidden="true">
+            <div id="hud-drive-fill" class="hud-drive-fill" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Center Announcement Banner -->
+      <div id="hud-banner" class="hud-banner hidden" role="status" aria-live="assertive"></div>
+
+      <!-- Animated Finger Drag Tutorial -->
+      <div id="hud-tutorial" class="hud-tutorial">
+        <div class="tutorial-pill">
+          <div class="tutorial-track" aria-hidden="true">
+            <span class="tutorial-finger">
+              <svg viewBox="0 0 24 24" fill="currentColor">
+                <path d="M9 11.24V7.5a2.5 2.5 0 0 1 5 0v3.74c1.21-.81 2-2.18 2-3.74C16 5.01 13.99 3 11.5 3S7 5.01 7 7.5c0 1.56.79 2.93 2 3.74zm9.84 4.63-4.54-2.26c-.17-.07-.35-.11-.54-.11H13v-6c0-.83-.67-1.5-1.5-1.5S10 6.67 10 7.5v10.74l-3.43-.72c-.08-.01-.15-.03-.24-.03-.31 0-.59.13-.79.33l-.79.8 4.94 4.94c.27.27.65.44 1.06.44h6.79c.75 0 1.33-.55 1.44-1.28l.75-5.27c.01-.07.02-.14.02-.2 0-.62-.38-1.16-.91-1.38z"></path>
+              </svg>
+            </span>
+          </div>
+          <span class="tutorial-text">← ВОДИ ПАЛЬЦЕМ →</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MAIN MENU ==================== -->
+    <section id="screen-menu" class="screen screen-menu" aria-label="Главное меню">
+      <header class="menu-topbar">
+        <div class="menu-topbar-left">
+          <button id="btn-hub-back" class="btn-hub-back hidden" type="button" aria-label="Вернуться в каталог игр">
+            <span class="btn-hub-back-arrow" aria-hidden="true">←</span>
+            <span>Все игры</span>
+          </button>
+          <div class="player-chip">
+            <span class="player-dot" aria-hidden="true"></span>
+            <span id="player-name" class="player-name">Игрок</span>
+          </div>
+        </div>
+        <div class="menu-stats">
+          <div class="stat-pill stat-pill--coins" title="Монеты">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="12" cy="12" r="9.5"></circle>
+              <circle cx="12" cy="12" r="5.5" fill="none" stroke="#0A0A0D" stroke-width="2" opacity="0.4"></circle>
+            </svg>
+            <span id="menu-coins">0</span>
+          </div>
+          <div class="stat-pill stat-pill--best" title="Рекорд">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94.63 1.5 1.98 2.63 3.61 2.96V19H7v2h10v-2h-4v-3.1c1.63-.33 2.98-1.46 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z"></path>
+            </svg>
+            <span id="menu-best">0</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="menu-hero">
+        <!-- Faithful Brutal TG Minimal lockup matching avatar_text_02_brutal_lime.png -->
+        <div class="brand-lockup" aria-label="НАВАЙБКОЖЕНО — VIBE CODE">
+          <span class="brand-kicker">[ VIBE CODE ]</span>
+          <div class="brand-badge">
+            <span class="brand-top">НАВАЙБ</span>
+            <span class="brand-lime-pill">КОЖЕНО</span>
+          </div>
+        </div>
+
+        <h1 class="game-title">
+          <span class="game-title-top">МОСТ</span>
+          <span class="game-title-bottom">ИЗ РЕКЛАМЫ</span>
+        </h1>
+
+        <p class="game-tagline">
+          <span class="tagline-dot" aria-hidden="true"></span>
+          <span>Та самая игра — без рекламы и доната!</span>
+        </p>
+      </div>
+
+      <div class="menu-controls">
+        <div class="mode-selector" role="radiogroup" aria-label="Режим игры">
+          <button type="button" class="mode-pill is-active active" data-mode="campaign" aria-pressed="true">
+            <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path>
+              <line x1="4" y1="22" x2="4" y2="15"></line>
+            </svg>
+            <span class="mode-label">Кампания</span>
+          </button>
+
+          <button type="button" class="mode-pill" data-mode="endless" aria-pressed="false">
+            <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z"></path>
+            </svg>
+            <span class="mode-label">Бесконечный</span>
+          </button>
+
+          <button type="button" class="mode-pill mode-pill--adbot" data-mode="adbot" aria-pressed="false">
+            <svg class="mode-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="4" y="8" width="16" height="12" rx="3"></rect>
+              <path d="M12 4v4"></path>
+              <circle cx="9" cy="14" r="1.2" fill="currentColor"></circle>
+              <circle cx="15" cy="14" r="1.2" fill="currentColor"></circle>
+            </svg>
+            <span class="mode-label">Бот из <span class="nowrap">рекламы 😂</span></span>
+          </button>
+        </div>
+
+        <button id="btn-play" class="btn-primary btn-play" type="button">
+          <span class="btn-sheen" aria-hidden="true"></span>
+          <svg class="btn-play-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M6.5 4.8c0-1.15 1.25-1.86 2.24-1.27l11.2 6.7c.96.57.96 1.97 0 2.54l-11.2 6.7C7.75 20.06 6.5 19.35 6.5 18.2V4.8z"></path>
+          </svg>
+          <span>ИГРАТЬ</span>
+        </button>
+
+        <div class="menu-secondary-row">
+          <button id="btn-shop" class="btn-secondary btn-shop" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+            </svg>
+            <span>Прокачка</span>
+          </button>
+
+          <button id="btn-leaders" class="btn-secondary btn-leaders" type="button">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94.63 1.5 1.98 2.63 3.61 2.96V19H7v2h10v-2h-4v-3.1c1.63-.33 2.98-1.46 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2z"></path>
+            </svg>
+            <span>Топ ТГ</span>
+          </button>
+        </div>
+
+        <p id="menu-mode-hint" class="menu-footnote">[ ПЕРЕВЕРНИ ВОРОТА · РАЗБЕЙ ШИНЫ · СНЕСИ БОССА ]</p>
+      </div>
+    </section>
+
+    <!-- ==================== SHOP MODAL ==================== -->
+    <section id="screen-shop" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="shop-title">
+      <div class="modal-card modal-card--tall">
+        <header class="modal-header">
+          <div class="modal-title-group">
+            <h2 id="shop-title" class="modal-title">ПРОКАЧКА</h2>
+            <div class="stat-pill stat-pill--coins stat-pill--compact">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <circle cx="12" cy="12" r="9.5"></circle>
+              </svg>
+              <span id="shop-coins">0</span>
+            </div>
+          </div>
+          <button id="btn-shop-close" class="modal-close" type="button" aria-label="Закрыть">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </header>
+
+        <div id="shop-list" class="shop-list scroll-area"></div>
+      </div>
+    </section>
+
+    <!-- ==================== LEADERBOARD MODAL ==================== -->
+    <section id="screen-leaders" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="leaders-title">
+      <div class="modal-card modal-card--tall">
+        <header class="modal-header">
+          <div class="modal-title-group">
+            <h2 id="leaders-title" class="modal-title">ТОП ТГ</h2>
+            <span class="channel-tag">@НАВАЙБКОЖЕНО</span>
+          </div>
+          <button id="btn-leaders-close" class="modal-close" type="button" aria-label="Закрыть">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </header>
+
+        <div id="leaders-list" class="leaders-list scroll-area"></div>
+      </div>
+    </section>
+
+    <!-- ==================== PAUSE MODAL ==================== -->
+    <section id="screen-pause" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+      <div class="modal-card modal-card--compact">
+        <div class="pause-emblem" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <rect x="6" y="4" width="4.5" height="16" rx="1.4"></rect>
+            <rect x="13.5" y="4" width="4.5" height="16" rx="1.4"></rect>
+          </svg>
+        </div>
+        <h2 id="pause-title" class="modal-title modal-title--center">ПАУЗА</h2>
+
+        <div class="modal-actions-stack">
+          <button id="btn-resume" class="btn-primary" type="button">
+            <span class="btn-sheen" aria-hidden="true"></span>
+            <span>ПРОДОЛЖИТЬ</span>
+          </button>
+          <button id="btn-restart" class="btn-secondary" type="button">ЗАНОВО</button>
+          <button id="btn-to-menu" class="btn-ghost" type="button">В МЕНЮ</button>
+          <button id="btn-pause-hub" class="btn-ghost btn-pause-hub hidden" type="button">← В каталог игр</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== RESULT MODAL ==================== -->
+    <section id="screen-result" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="result-title">
+      <div class="modal-card modal-card--result">
+        <div id="result-badge" class="result-badge" aria-hidden="true">
+          <svg class="result-icon-win" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94.63 1.5 1.98 2.63 3.61 2.96V19H7v2h10v-2h-4v-3.1c1.63-.33 2.98-1.46 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2z"></path>
+          </svg>
+          <svg class="result-icon-lose" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 2C7 2 3 5.8 3 10.6c0 2.7 1.3 5 3.3 6.5V20a1 1 0 0 0 1 1h9.4a1 1 0 0 0 1-1v-2.9c2-1.5 3.3-3.8 3.3-6.5C21 5.8 17 2 12 2zm-3 10.5a1.8 1.8 0 1 1 0-3.6 1.8 1.8 0 0 1 0 3.6zm6 0a1.8 1.8 0 1 1 0-3.6 1.8 1.8 0 0 1 0 3.6z"></path>
+          </svg>
+        </div>
+
+        <h2 id="result-title" class="result-title">ПОБЕДА!</h2>
+        <p id="result-subtitle" class="result-subtitle"></p>
+
+        <div id="result-stats" class="result-stats"></div>
+
+        <div class="modal-actions-stack">
+          <button id="btn-next" class="btn-primary" type="button">
+            <span class="btn-sheen" aria-hidden="true"></span>
+            <span>СЛЕДУЮЩАЯ ВОЛНА</span>
+          </button>
+          <button id="btn-retry" class="btn-primary btn-retry" type="button">
+            <span class="btn-sheen" aria-hidden="true"></span>
+            <span>ЕЩЁ РАЗ</span>
+          </button>
+          <button id="btn-share" class="btn-telegram" type="button">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M21.4 4.2 2.9 11.4c-1.26.5-1.25 1.2-.23 1.52l4.75 1.48 11-6.94c.52-.32 1-.15.61.2L10.1 15.7l-.34 4.97c.5 0 .72-.23 1-.5l2.4-2.33 4.98 3.68c.92.51 1.58.25 1.8-.85l3.27-15.4c.33-1.34-.51-1.95-1.81-1.07z"></path>
+            </svg>
+            <span>ПОДЕЛИТЬСЯ В ТГ</span>
+          </button>
+          <button id="btn-result-menu" class="btn-ghost" type="button">В МЕНЮ</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <aside class="desktop-hint" aria-hidden="true">
+    <span class="desktop-hint-tag">[ VIBE CODE ]</span>
+    <span class="desktop-hint-brand">НАВАЙБ<span class="desktop-hint-pill">КОЖЕНО</span></span>
+    <span class="desktop-hint-keys">Мышь · A / D · ← / →</span>
+  </aside>
+
+  <script type="module" src="./js/game.js"></script>
+</body>
+</html>

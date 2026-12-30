@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "channel": {
+    "name": "НАВАЙБКОЖЕНО",
+    "handle": "@navaibkozheno",
+    "url": "https://t.me/navaibkozheno",
+    "tagline": "Делаем игры по идеям подписчиков"
+  },
+  "games": [
+    {
+      "id": "bridge_rush",
+      "episode": 1,
+      "status": "live",
+      "badge": "ВЫПУСК #1 · 3D",
+      "title": "МОСТ ИЗ РЕКЛАМЫ",
+      "subtitle": "Та самая игра с синими воротами ×2, шинами 271 и боссами — без рекламы и доната!",
+      "requestBy": "@maks_tg",
+      "requestQuote": "сделай ту самую игру с синими воротами и толпой челиков чтоб можно было играть прямо в телеге",
+      "path": "./games/bridge_rush/index.html?hub=1",
+      "cover": "./hub_assets/card_bridge_rush.png",
+      "tags": ["3D", "60 FPS", "ОДНИМ ПАЛЬЦЕМ"],
+      "statsKey": "navaibkozheno_bridge_rush:bridge_rush_meta_v1"
+    },
+    {
+      "id": "gd_reverse",
+      "episode": 2,
+      "status": "voting",
+      "badge": "ВЫПУСК #2 · ГОЛОСОВАНИЕ",
+      "title": "GEOMETRY DASH НАОБОРОТ",
+      "subtitle": "ИИ-бот пытается пройти уровень, а ты сам ставишь ему шипы и пилы.",
+      "requestBy": "@artem_gd",
+      "cover": "./hub_assets/card_soon_gd.png",
+      "tags": ["АРКАДА", "СКОРО"],
+      "baseVotes": 42
+    }
+  ]
+}
