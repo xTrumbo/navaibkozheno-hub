@@ -1,10 +1,34 @@
 import * as THREE from '../vendor/three.module.min.js';
 
-const MAX_PARTICLES = 560;
-const MAX_MUZZLE_FLASHES = 28;
-const MAX_SHOCKWAVES = 24;
+const DESKTOP_MAX_PARTICLES = 560;
+const MOBILE_MAX_PARTICLES = 180;
+const DESKTOP_MAX_MUZZLE_FLASHES = 28;
+const MOBILE_MAX_MUZZLE_FLASHES = 16;
+const DESKTOP_MAX_SHOCKWAVES = 24;
+const MOBILE_MAX_SHOCKWAVES = 14;
 const MAX_POPUPS = 36;
 const MAX_SCHEDULED = 16;
+
+function detectMobilePerf() {
+  if (typeof window === 'undefined') return false;
+  if (window.__BR_PERF__ && typeof window.__BR_PERF__.isMobile === 'boolean') {
+    return window.__BR_PERF__.isMobile;
+  }
+  try {
+    const q = new URLSearchParams(window.location && window.location.search ? window.location.search : '').get('quality');
+    if (q === 'mobile') return true;
+    if (q === 'desktop') return false;
+  } catch {
+    // Ignore invalid location/URLSearchParams
+  }
+  const tgPlat = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.platform;
+  if (tgPlat === 'android' || tgPlat === 'ios') return true;
+  const ua = typeof navigator !== 'undefined' && navigator.userAgent ? navigator.userAgent : '';
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return true;
+  const touch = typeof navigator !== 'undefined' ? navigator.maxTouchPoints || 0 : 0;
+  const minDim = Math.min(window.innerWidth || 9999, window.innerHeight || 9999);
+  return touch > 0 && minDim <= 900;
+}
 
 const ACID_LIME_HEX = 0xa6de24;
 const ACID_LIME_CSS = '#B8F028';
@@ -153,6 +177,19 @@ function formatRussianUpper(str) {
 }
 
 export function createVfx({ scene, camera, events, containerEl, state } = {}) {
+  const isMobile = detectMobilePerf();
+  const maxParticles = isMobile ? MOBILE_MAX_PARTICLES : DESKTOP_MAX_PARTICLES;
+  const maxMuzzleFlashes = isMobile ? MOBILE_MAX_MUZZLE_FLASHES : DESKTOP_MAX_MUZZLE_FLASHES;
+  const maxShockwaves = isMobile ? MOBILE_MAX_SHOCKWAVES : DESKTOP_MAX_SHOCKWAVES;
+  const mobileScaleBoost = isMobile ? 1.1 : 1.0;
+
+  function scaleParticleCount(count, cap) {
+    const raw = Math.round(count);
+    if (raw <= 0) return 0;
+    const scaled = isMobile ? Math.max(3, Math.round(raw * 0.5)) : raw;
+    return Math.min(scaled, cap);
+  }
+
   const rootGroup = new THREE.Group();
   rootGroup.name = 'vfx-root';
   if (scene) {
@@ -160,23 +197,23 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
   }
 
   // ---------------------------------------------------------------------------
-  // 1. Pre-allocated 3D InstancedMesh Particle Pool (560 grounded shaded chunks)
+  // 1. Pre-allocated 3D InstancedMesh Particle Pool (180 mobile / 560 desktop, Lambert zero-PBR)
   // ---------------------------------------------------------------------------
   const particleGeo = new THREE.BoxGeometry(0.24, 0.24, 0.24);
-  const particleMat = new THREE.MeshStandardMaterial({
+  const particleMat = new THREE.MeshLambertMaterial({
     color: 0xffffff,
-    roughness: 0.58,
-    metalness: 0.22,
     toneMapped: true,
   });
 
-  const particleMesh = new THREE.InstancedMesh(particleGeo, particleMat, MAX_PARTICLES);
+  const particleMesh = new THREE.InstancedMesh(particleGeo, particleMat, maxParticles);
   particleMesh.frustumCulled = false;
+  particleMesh.castShadow = false;
+  particleMesh.receiveShadow = false;
   particleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
   // Initialize every matrix and instanceColor once so WebGL buffers allocate upfront
   _color.setHex(0xffffff);
-  for (let i = 0; i < MAX_PARTICLES; i++) {
+  for (let i = 0; i < maxParticles; i++) {
     particleMesh.setMatrixAt(i, _zeroMat);
     particleMesh.setColorAt(i, _color);
   }
@@ -188,29 +225,29 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
   rootGroup.add(particleMesh);
 
   // Structure-of-Arrays particle state (zero per-frame allocations)
-  const pActive = new Uint8Array(MAX_PARTICLES);
-  const pKind = new Uint8Array(MAX_PARTICLES);
-  const pBounce = new Uint8Array(MAX_PARTICLES);
-  const pX = new Float32Array(MAX_PARTICLES);
-  const pY = new Float32Array(MAX_PARTICLES);
-  const pZ = new Float32Array(MAX_PARTICLES);
-  const pVx = new Float32Array(MAX_PARTICLES);
-  const pVy = new Float32Array(MAX_PARTICLES);
-  const pVz = new Float32Array(MAX_PARTICLES);
-  const pRx = new Float32Array(MAX_PARTICLES);
-  const pRy = new Float32Array(MAX_PARTICLES);
-  const pRz = new Float32Array(MAX_PARTICLES);
-  const pVrx = new Float32Array(MAX_PARTICLES);
-  const pVry = new Float32Array(MAX_PARTICLES);
-  const pVrz = new Float32Array(MAX_PARTICLES);
-  const pAge = new Float32Array(MAX_PARTICLES);
-  const pLife = new Float32Array(MAX_PARTICLES);
-  const pScale0 = new Float32Array(MAX_PARTICLES);
-  const pAspectX = new Float32Array(MAX_PARTICLES);
-  const pAspectY = new Float32Array(MAX_PARTICLES);
-  const pAspectZ = new Float32Array(MAX_PARTICLES);
-  const pGravity = new Float32Array(MAX_PARTICLES);
-  const pDrag = new Float32Array(MAX_PARTICLES);
+  const pActive = new Uint8Array(maxParticles);
+  const pKind = new Uint8Array(maxParticles);
+  const pBounce = new Uint8Array(maxParticles);
+  const pX = new Float32Array(maxParticles);
+  const pY = new Float32Array(maxParticles);
+  const pZ = new Float32Array(maxParticles);
+  const pVx = new Float32Array(maxParticles);
+  const pVy = new Float32Array(maxParticles);
+  const pVz = new Float32Array(maxParticles);
+  const pRx = new Float32Array(maxParticles);
+  const pRy = new Float32Array(maxParticles);
+  const pRz = new Float32Array(maxParticles);
+  const pVrx = new Float32Array(maxParticles);
+  const pVry = new Float32Array(maxParticles);
+  const pVrz = new Float32Array(maxParticles);
+  const pAge = new Float32Array(maxParticles);
+  const pLife = new Float32Array(maxParticles);
+  const pScale0 = new Float32Array(maxParticles);
+  const pAspectX = new Float32Array(maxParticles);
+  const pAspectY = new Float32Array(maxParticles);
+  const pAspectZ = new Float32Array(maxParticles);
+  const pGravity = new Float32Array(maxParticles);
+  const pDrag = new Float32Array(maxParticles);
 
   let pCursor = 0;
   let activeParticleCount = 0;
@@ -218,16 +255,16 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
   let particleColorDirty = false;
 
   function allocParticleSlot() {
-    for (let n = 0; n < MAX_PARTICLES; n++) {
-      const idx = (pCursor + n) % MAX_PARTICLES;
+    for (let n = 0; n < maxParticles; n++) {
+      const idx = (pCursor + n) % maxParticles;
       if (pActive[idx] === 0) {
-        pCursor = (idx + 1) % MAX_PARTICLES;
+        pCursor = (idx + 1) % maxParticles;
         activeParticleCount++;
         return idx;
       }
     }
     const idx = pCursor;
-    pCursor = (pCursor + 1) % MAX_PARTICLES;
+    pCursor = (pCursor + 1) % maxParticles;
     return idx;
   }
 
@@ -298,7 +335,7 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
   }
 
   // ---------------------------------------------------------------------------
-  // 2. Pre-allocated 3D Muzzle Flash Pool (28 compact warm amber-orange stars)
+  // 2. Pre-allocated 3D Muzzle Flash Pool (16 mobile / 28 desktop warm amber stars)
   // ---------------------------------------------------------------------------
   const muzzleGeo = new THREE.OctahedronGeometry(0.19, 0);
   const muzzleMat = new THREE.MeshBasicMaterial({
@@ -310,12 +347,14 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
     toneMapped: true,
   });
 
-  const muzzleMesh = new THREE.InstancedMesh(muzzleGeo, muzzleMat, MAX_MUZZLE_FLASHES);
+  const muzzleMesh = new THREE.InstancedMesh(muzzleGeo, muzzleMat, maxMuzzleFlashes);
   muzzleMesh.frustumCulled = false;
+  muzzleMesh.castShadow = false;
+  muzzleMesh.receiveShadow = false;
   muzzleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
   _color.setHex(AMBER_SPARK_HEX);
-  for (let i = 0; i < MAX_MUZZLE_FLASHES; i++) {
+  for (let i = 0; i < maxMuzzleFlashes; i++) {
     muzzleMesh.setMatrixAt(i, _zeroMat);
     muzzleMesh.setColorAt(i, _color);
   }
@@ -326,25 +365,25 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
   }
   rootGroup.add(muzzleMesh);
 
-  const mActive = new Uint8Array(MAX_MUZZLE_FLASHES);
-  const mX = new Float32Array(MAX_MUZZLE_FLASHES);
-  const mY = new Float32Array(MAX_MUZZLE_FLASHES);
-  const mZ = new Float32Array(MAX_MUZZLE_FLASHES);
-  const mRoll = new Float32Array(MAX_MUZZLE_FLASHES);
-  const mAge = new Float32Array(MAX_MUZZLE_FLASHES);
-  const mLife = new Float32Array(MAX_MUZZLE_FLASHES);
-  const mScale0 = new Float32Array(MAX_MUZZLE_FLASHES);
+  const mActive = new Uint8Array(maxMuzzleFlashes);
+  const mX = new Float32Array(maxMuzzleFlashes);
+  const mY = new Float32Array(maxMuzzleFlashes);
+  const mZ = new Float32Array(maxMuzzleFlashes);
+  const mRoll = new Float32Array(maxMuzzleFlashes);
+  const mAge = new Float32Array(maxMuzzleFlashes);
+  const mLife = new Float32Array(maxMuzzleFlashes);
+  const mScale0 = new Float32Array(maxMuzzleFlashes);
   let mCursor = 0;
   let activeMuzzleCount = 0;
   let muzzleMatrixDirty = false;
   let muzzleColorDirty = false;
 
   // ---------------------------------------------------------------------------
-  // 3. Pre-allocated Sleek Thin 3D Shockwave Rings (24 pooled rings, <=0.42 alpha)
+  // 3. Pre-allocated Sleek Thin 3D Shockwave Rings (14 mobile / 24 desktop, <=0.42 alpha)
   // ---------------------------------------------------------------------------
-  const shockwaveGeo = new THREE.RingGeometry(0.88, 1.0, 36);
+  const shockwaveGeo = new THREE.RingGeometry(0.88, 1.0, isMobile ? 20 : 36);
   const shockwaves = [];
-  for (let i = 0; i < MAX_SHOCKWAVES; i++) {
+  for (let i = 0; i < maxShockwaves; i++) {
     const mat = new THREE.MeshBasicMaterial({
       color: 0x18b4e2,
       transparent: true,
@@ -357,6 +396,8 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
     const mesh = new THREE.Mesh(shockwaveGeo, mat);
     mesh.visible = false;
     mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
     mesh.rotation.x = -Math.PI * 0.5;
     rootGroup.add(mesh);
 
@@ -550,8 +591,9 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
   }
 
   function spawnLimeSparks(x, y, z, count = 6, speed = 12) {
-    if (count <= 0) return;
-    for (let i = 0; i < count; i++) {
+    const n = scaleParticleCount(count, isMobile ? 48 : 96);
+    if (n <= 0) return;
+    for (let i = 0; i < n; i++) {
       const theta = Math.random() * Math.PI * 2;
       const spd = speed * (0.55 + Math.random() * 0.75);
       spawnParticle(
@@ -563,7 +605,7 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
         Math.sin(theta) * spd,
         ACID_LIME_HEX,
         0.22 + Math.random() * 0.24,
-        0.52 + Math.random() * 0.48,
+        (0.52 + Math.random() * 0.48) * mobileScaleBoost,
         18.0,
         2.0,
         PARTICLE_KIND_SPARK,
@@ -579,7 +621,7 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
   // Public VFX API
   // ---------------------------------------------------------------------------
   function burst(x = 0, y = 1, z = 0, color = 0x23f0ff, count = 14, speed = 8) {
-    const n = Math.min(Math.max(Math.round(count), 0), 180);
+    const n = scaleParticleCount(count, isMobile ? 90 : 180);
     if (n <= 0) return;
 
     setThreeColor(_baseColor, color, 0x23f0ff);
@@ -596,7 +638,7 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
       const vz = Math.sin(theta) * horiz * spd;
 
       const life = 0.32 + Math.random() * 0.38;
-      const sc = 0.65 + Math.random() * 0.85;
+      const sc = (0.65 + Math.random() * 0.85) * mobileScaleBoost;
       const elongated = Math.random() < 0.35;
 
       spawnParticle(
@@ -621,7 +663,7 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
   }
 
   function confetti(x = 0, y = 4.2, z = -5, count = 65) {
-    const n = Math.min(Math.max(Math.round(count), 0), 140);
+    const n = scaleParticleCount(count, isMobile ? 72 : 140);
     if (n <= 0) return;
 
     for (let i = 0; i < n; i++) {
@@ -634,7 +676,7 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
       const vz = Math.sin(theta) * radial * 0.85;
 
       const life = 1.55 + Math.random() * 1.15;
-      const sc = 0.85 + Math.random() * 0.7;
+      const sc = (0.85 + Math.random() * 0.7) * mobileScaleBoost;
 
       spawnParticle(
         x + (Math.random() - 0.5) * 4.5,
@@ -660,18 +702,18 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
   function muzzleFlash(x = 0, y = 1.1, z = -0.6, color = AMBER_SPARK_HEX) {
     // Allocate a compact 0.6x warm amber-orange muzzle star slot
     let idx = -1;
-    for (let n = 0; n < MAX_MUZZLE_FLASHES; n++) {
-      const cand = (mCursor + n) % MAX_MUZZLE_FLASHES;
+    for (let n = 0; n < maxMuzzleFlashes; n++) {
+      const cand = (mCursor + n) % maxMuzzleFlashes;
       if (mActive[cand] === 0) {
         idx = cand;
-        mCursor = (cand + 1) % MAX_MUZZLE_FLASHES;
+        mCursor = (cand + 1) % maxMuzzleFlashes;
         activeMuzzleCount++;
         break;
       }
     }
     if (idx === -1) {
       idx = mCursor;
-      mCursor = (mCursor + 1) % MAX_MUZZLE_FLASHES;
+      mCursor = (mCursor + 1) % maxMuzzleFlashes;
     }
 
     mActive[idx] = 1;
@@ -699,7 +741,8 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
     muzzleMatrixDirty = true;
 
     // Emit 1 crisp directional warm amber spark when particle headroom is plentiful
-    if (activeParticleCount < MAX_PARTICLES - 90) {
+    const muzzleHeadroom = isMobile ? maxParticles - 60 : maxParticles - 90;
+    if (activeParticleCount < muzzleHeadroom && (!isMobile || Math.random() < 0.5)) {
       const driveLvl = getActiveDriveLevel();
       const sparkCol = driveLvl >= 1 && Math.random() < 0.35 ? ACID_LIME_HEX : AMBER_SPARK_HEX;
       spawnParticle(
@@ -725,17 +768,17 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
 
   function shockwave(x = 0, y = 0.22, z = 0, color = 0x18b4e2, maxRadius = 4.5, opts = null) {
     let slot = null;
-    for (let n = 0; n < MAX_SHOCKWAVES; n++) {
-      const idx = (shockwaveCursor + n) % MAX_SHOCKWAVES;
+    for (let n = 0; n < maxShockwaves; n++) {
+      const idx = (shockwaveCursor + n) % maxShockwaves;
       if (!shockwaves[idx].active) {
         slot = shockwaves[idx];
-        shockwaveCursor = (idx + 1) % MAX_SHOCKWAVES;
+        shockwaveCursor = (idx + 1) % maxShockwaves;
         break;
       }
     }
     if (!slot) {
       slot = shockwaves[shockwaveCursor];
-      shockwaveCursor = (shockwaveCursor + 1) % MAX_SHOCKWAVES;
+      shockwaveCursor = (shockwaveCursor + 1) % maxShockwaves;
     }
 
     const vertical = !!(opts && opts.vertical);
@@ -855,9 +898,10 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
     const el = slot.el;
     el.textContent = str;
     el.style.color = cssColor;
-    el.style.textShadow =
-      `0 2px 0 #0A0A0D, 0 -2px 0 #0A0A0D, 2px 0 0 #0A0A0D, -2px 0 0 #0A0A0D, ` +
-      `2px 2px 0 #0A0A0D, -2px 2px 0 #0A0A0D, 0 0 8px ${cssColor}`;
+    el.style.textShadow = isMobile
+      ? `0 2px 0 #0A0A0D, 0 -2px 0 #0A0A0D, 2px 0 0 #0A0A0D, -2px 0 0 #0A0A0D, 0 0 6px ${cssColor}`
+      : `0 2px 0 #0A0A0D, 0 -2px 0 #0A0A0D, 2px 0 0 #0A0A0D, -2px 0 0 #0A0A0D, ` +
+        `2px 2px 0 #0A0A0D, -2px 2px 0 #0A0A0D, 0 0 8px ${cssColor}`;
 
     // Measure unscaled layout width (+10px italic slant & outline buffer; fallback for headless)
     const measuredW = typeof el.offsetWidth === 'number' && el.offsetWidth > 4 ? el.offsetWidth + 10 : 0;
@@ -1023,8 +1067,11 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
     // 0b. Restrained ambient acid-lime overdrive sparks streaking past the squad
     const driveLvl = getActiveDriveLevel();
     const isPlaying = !state || state.phase === 'playing';
-    if (driveLvl >= 1 && isPlaying && activeParticleCount < MAX_PARTICLES - 110) {
-      const interval = driveLvl >= 2 ? 0.055 : 0.088;
+    const ambientHeadroom = isMobile ? maxParticles - 55 : maxParticles - 110;
+    if (driveLvl >= 1 && isPlaying && activeParticleCount < ambientHeadroom) {
+      const interval = isMobile
+        ? (driveLvl >= 2 ? 0.095 : 0.14)
+        : (driveLvl >= 2 ? 0.055 : 0.088);
       driveSparkAccum += step;
       while (driveSparkAccum >= interval) {
         driveSparkAccum -= interval;
@@ -1077,7 +1124,7 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
 
     // 2. Update 3D InstancedMesh particles
     if (activeParticleCount > 0) {
-      for (let i = 0; i < MAX_PARTICLES; i++) {
+      for (let i = 0; i < maxParticles; i++) {
         if (pActive[i] === 0) continue;
 
         const age = pAge[i] + step;
@@ -1156,7 +1203,7 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
 
     // 3. Update 3D muzzle flashes
     if (activeMuzzleCount > 0) {
-      for (let i = 0; i < MAX_MUZZLE_FLASHES; i++) {
+      for (let i = 0; i < maxMuzzleFlashes; i++) {
         if (mActive[i] === 0) continue;
 
         const age = mAge[i] + step;
@@ -1192,7 +1239,7 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
     }
 
     // 4. Update expanding 3D shockwave rings
-    for (let i = 0; i < MAX_SHOCKWAVES; i++) {
+    for (let i = 0; i < maxShockwaves; i++) {
       const sw = shockwaves[i];
       if (!sw.active) continue;
 
@@ -1255,7 +1302,7 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
 
   // gate:hit — crisp spark on shootable gates (throttled)
   subscribe('gate:hit', (payload) => {
-    if (elapsed - lastGateHitAt < 0.04) return;
+    if (elapsed - lastGateHitAt < (isMobile ? 0.065 : 0.04)) return;
     lastGateHitAt = elapsed;
     extractPos(payload, 0, 1.6, -12, _eventPos);
     const col =
@@ -1265,7 +1312,7 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
           ? 0x14aae0
           : 0xc92244;
     burst(_eventPos.x, _eventPos.y, _eventPos.z + 0.35, col, 5, 7.0);
-    if (getActiveDriveLevel() >= 1) {
+    if (!isMobile && getActiveDriveLevel() >= 1) {
       spawnLimeSparks(_eventPos.x, _eventPos.y, _eventPos.z + 0.35, 2, 9.0);
     }
   });
@@ -1366,13 +1413,17 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
 
   // barrel:hit — dark rubber + amber spark chip feedback (throttled)
   subscribe('barrel:hit', (payload) => {
-    if (elapsed - lastBarrelHitAt < 0.04) return;
+    if (elapsed - lastBarrelHitAt < (isMobile ? 0.065 : 0.04)) return;
     lastBarrelHitAt = elapsed;
     extractPos(payload, 0, 1.1, -15, _eventPos);
-    burst(_eventPos.x, _eventPos.y, _eventPos.z + 0.5, RUBBER_HEX, 4, 7.0);
-    burst(_eventPos.x, _eventPos.y, _eventPos.z + 0.5, AMBER_SPARK_HEX, 3, 8.6);
-    if (getActiveDriveLevel() >= 1) {
-      spawnLimeSparks(_eventPos.x, _eventPos.y, _eventPos.z + 0.5, 2, 10.0);
+    if (isMobile) {
+      burst(_eventPos.x, _eventPos.y, _eventPos.z + 0.5, AMBER_SPARK_HEX, 6, 8.2);
+    } else {
+      burst(_eventPos.x, _eventPos.y, _eventPos.z + 0.5, RUBBER_HEX, 4, 7.0);
+      burst(_eventPos.x, _eventPos.y, _eventPos.z + 0.5, AMBER_SPARK_HEX, 3, 8.6);
+      if (getActiveDriveLevel() >= 1) {
+        spawnLimeSparks(_eventPos.x, _eventPos.y, _eventPos.z + 0.5, 2, 10.0);
+      }
     }
   });
 
@@ -1469,13 +1520,17 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
 
   // boss:hit — amber sparks + gunmetal armor chips (throttled)
   subscribe('boss:hit', (payload) => {
-    if (elapsed - lastBossHitAt < 0.045) return;
+    if (elapsed - lastBossHitAt < (isMobile ? 0.07 : 0.045)) return;
     lastBossHitAt = elapsed;
     extractPos(payload, 0, 2.0, -22, _eventPos);
-    burst(_eventPos.x, _eventPos.y, _eventPos.z + 1.2, AMBER_SPARK_HEX, 4, 10.2);
-    burst(_eventPos.x, _eventPos.y, _eventPos.z + 1.2, GUNMETAL_HEX, 2, 8.6);
-    if (getActiveDriveLevel() >= 1) {
-      spawnLimeSparks(_eventPos.x, _eventPos.y, _eventPos.z + 1.2, 2, 11.5);
+    if (isMobile) {
+      burst(_eventPos.x, _eventPos.y, _eventPos.z + 1.2, AMBER_SPARK_HEX, 6, 10.2);
+    } else {
+      burst(_eventPos.x, _eventPos.y, _eventPos.z + 1.2, AMBER_SPARK_HEX, 4, 10.2);
+      burst(_eventPos.x, _eventPos.y, _eventPos.z + 1.2, GUNMETAL_HEX, 2, 8.6);
+      if (getActiveDriveLevel() >= 1) {
+        spawnLimeSparks(_eventPos.x, _eventPos.y, _eventPos.z + 1.2, 2, 11.5);
+      }
     }
   });
 
@@ -1646,7 +1701,7 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
     ) {
       return;
     }
-    if (elapsed - lastShootFlashAt < 0.045) return;
+    if (elapsed - lastShootFlashAt < (isMobile ? 0.075 : 0.045)) return;
     lastShootFlashAt = elapsed;
     extractPos(payload, 0, 1.1, -0.6, _eventPos);
     muzzleFlash(_eventPos.x, _eventPos.y, _eventPos.z, payload.color ?? AMBER_SPARK_HEX);
@@ -1670,7 +1725,7 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
   // Reset & Dispose
   // ---------------------------------------------------------------------------
   function reset() {
-    for (let i = 0; i < MAX_PARTICLES; i++) {
+    for (let i = 0; i < maxParticles; i++) {
       if (pActive[i] !== 0) {
         pActive[i] = 0;
         particleMesh.setMatrixAt(i, _zeroMat);
@@ -1681,7 +1736,7 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
     particleMesh.instanceMatrix.needsUpdate = true;
     particleMatrixDirty = false;
 
-    for (let i = 0; i < MAX_MUZZLE_FLASHES; i++) {
+    for (let i = 0; i < maxMuzzleFlashes; i++) {
       if (mActive[i] !== 0) {
         mActive[i] = 0;
         muzzleMesh.setMatrixAt(i, _zeroMat);
@@ -1692,7 +1747,7 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
     muzzleMesh.instanceMatrix.needsUpdate = true;
     muzzleMatrixDirty = false;
 
-    for (let i = 0; i < MAX_SHOCKWAVES; i++) {
+    for (let i = 0; i < maxShockwaves; i++) {
       const sw = shockwaves[i];
       sw.active = false;
       sw.age = 0;
@@ -1771,6 +1826,17 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
     popups.length = 0;
   }
 
+  function getStats() {
+    return {
+      isMobile,
+      maxParticles,
+      activeParticles: activeParticleCount,
+      maxMuzzleFlashes,
+      activeMuzzles: activeMuzzleCount,
+      maxShockwaves,
+    };
+  }
+
   return {
     update,
     burst,
@@ -1780,6 +1846,7 @@ export function createVfx({ scene, camera, events, containerEl, state } = {}) {
     confetti,
     screenFlash,
     setDriveLevel,
+    getStats,
     reset,
     dispose,
   };

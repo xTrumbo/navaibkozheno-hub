@@ -10,8 +10,8 @@
   --bg-black-deep: #060608;
   --bg-surface: #14151A;
   --bg-surface-elevated: #1B1D24;
-  --bg-glass: rgba(10, 10, 13, 0.84);
-  --bg-glass-strong: rgba(16, 17, 22, 0.94);
+  --bg-glass: rgba(12, 14, 20, 0.91);
+  --bg-glass-strong: rgba(12, 14, 20, 0.94);
 
   --border-subtle: #242630;
   --border-bright: #343846;
@@ -85,7 +85,9 @@ body {
 }
 
 /* ==================== DESKTOP AMBIENT BACKDROP ==================== */
+/* Hidden on mobile phones where .hub-frame is edge-to-edge fullscreen (0 offscreen GPU work) */
 .ambient-bg {
+  display: none;
   position: fixed;
   inset: 0;
   overflow: hidden;
@@ -107,26 +109,36 @@ body {
 .ambient-glow {
   position: absolute;
   border-radius: 50%;
-  filter: blur(110px);
-  opacity: 0.15;
+  pointer-events: none;
 }
 
 .ambient-glow--lime {
-  width: 520px;
-  height: 520px;
-  top: -170px;
+  width: 740px;
+  height: 740px;
+  top: -280px;
   left: 50%;
   transform: translateX(-50%);
-  background: radial-gradient(circle, var(--lime), transparent 70%);
+  background: radial-gradient(
+    circle,
+    rgba(198, 255, 46, 0.15) 0%,
+    rgba(198, 255, 46, 0.065) 36%,
+    rgba(198, 255, 46, 0.015) 58%,
+    transparent 74%
+  );
 }
 
 .ambient-glow--blue {
-  width: 420px;
-  height: 420px;
-  bottom: -160px;
-  right: 10%;
-  background: radial-gradient(circle, var(--cyan), transparent 70%);
-  opacity: 0.10;
+  width: 620px;
+  height: 620px;
+  bottom: -240px;
+  right: 4%;
+  background: radial-gradient(
+    circle,
+    rgba(18, 216, 255, 0.11) 0%,
+    rgba(18, 216, 255, 0.045) 38%,
+    rgba(18, 216, 255, 0.01) 60%,
+    transparent 75%
+  );
 }
 
 /* ==================== RESPONSIVE 9:16 HUB FRAME ==================== */
@@ -149,6 +161,10 @@ body {
 }
 
 @media (min-width: 561px) and (min-aspect-ratio: 3/4) {
+  .ambient-bg {
+    display: block;
+  }
+
   .hub-frame {
     height: min(93dvh, 900px);
     width: min(calc(100vw - 32px), calc(min(93dvh, 900px) * 9 / 16));
@@ -587,11 +603,9 @@ body {
 
 .game-card--voting .game-card__badge,
 .game-card__badge--voting {
-  background: rgba(10, 10, 13, 0.84);
+  background: rgba(12, 14, 20, 0.92);
   color: var(--white);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 /* Live Personal Record Pill (styled cleanly whether inside media OR inside body) */
@@ -606,8 +620,8 @@ body {
   font-weight: 800;
   letter-spacing: 0.02em;
   color: var(--white);
-  background: rgba(10, 10, 13, 0.84);
-  border: 1px solid rgba(198, 255, 46, 0.36);
+  background: rgba(12, 14, 20, 0.92);
+  border: 1px solid rgba(198, 255, 46, 0.38);
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
   max-width: calc(100% - 20px);
@@ -621,8 +635,6 @@ body {
   left: 10px;
   bottom: 10px;
   z-index: 2;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
 }
 
 .game-card__record-dot {

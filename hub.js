@@ -364,6 +364,7 @@ export function initHub(options = {}) {
       name: 'НАВАЙБКОЖЕНО',
       handle: '@navaibkozheno',
       url: DEFAULT_CHANNEL_URL,
+      botAppUrl: '',
       tagline: 'Игровой хаб канала',
     },
     games: [],
@@ -690,6 +691,7 @@ export function initHub(options = {}) {
     const firstLive = catalog.games.find((g) => g && g.status === 'live');
     if (dom.deeplinkCode && firstLive) {
       dom.deeplinkCode.textContent = `?startapp=${firstLive.id}`;
+      dom.deeplinkCode.title = buildShareableDeepLink(firstLive.id);
     }
 
     return {
@@ -776,6 +778,15 @@ export function initHub(options = {}) {
 
   function buildShareableDeepLink(gameId) {
     const cleanId = String(gameId || '').trim();
+    const rawBotAppUrl = typeof catalog?.channel?.botAppUrl === 'string'
+      ? catalog.channel.botAppUrl.trim()
+      : '';
+    if (rawBotAppUrl) {
+      const base = rawBotAppUrl.replace(/\/+$/, '');
+      if (!cleanId) return base;
+      const sep = base.includes('?') ? '&' : '?';
+      return `${base}${sep}startapp=${encodeURIComponent(cleanId)}`;
+    }
     if (typeof window !== 'undefined' && window.location && window.location.origin && window.location.origin !== 'null') {
       const base = `${window.location.origin}${window.location.pathname || '/'}`;
       return cleanId ? `${base}?startapp=${encodeURIComponent(cleanId)}` : base;
@@ -1277,6 +1288,7 @@ export function initHub(options = {}) {
         : gameOrId;
       return buildGameUrl(g, extraSearch);
     },
+    buildShareableDeepLink,
     openGame,
     openChannel,
     showToast,

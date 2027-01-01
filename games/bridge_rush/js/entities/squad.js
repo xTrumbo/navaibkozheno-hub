@@ -6,12 +6,54 @@
 import * as THREE from '../../vendor/three.module.min.js';
 
 const MAX_UNITS = 120;
+const MOBILE_MAX_VISUAL_UNITS = 42;
+const DESKTOP_MAX_VISUAL_UNITS = 72;
 const BRIDGE_BOUND_X = 4.3;
 const COMPANION_BOUND_X = 4.1;
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5)); // ~2.39996 rad
-const BURST_POOL_SIZE = 96;
+const MOBILE_BURST_POOL = 40;
+const DESKTOP_BURST_POOL = 96;
 const MAX_BANK_RAD = (14 * Math.PI) / 180; // ±14° snappy banking Z-roll
 const MUZZLE_DURATION = 0.048;
+
+function detectMobilePerf() {
+  const g = typeof globalThis !== 'undefined' ? globalThis : {};
+  const win = g.window;
+  if (win && win.__BR_PERF__ && typeof win.__BR_PERF__.isMobile === 'boolean') {
+    return win.__BR_PERF__.isMobile;
+  }
+  try {
+    const search = win?.location?.search || '';
+    if (search) {
+      const q = new URLSearchParams(search).get('quality');
+      if (q === 'mobile') return true;
+      if (q === 'desktop') return false;
+    }
+  } catch (_) {
+    // ignore URL parse errors in constrained environments
+  }
+  try {
+    const tgPlat = win?.Telegram?.WebApp?.platform;
+    if (tgPlat === 'android' || tgPlat === 'ios') return true;
+  } catch (_) {
+    // ignore
+  }
+  try {
+    const nav = g.navigator;
+    const ua = nav?.userAgent || '';
+    if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return true;
+    if (
+      (nav?.maxTouchPoints || 0) > 0 &&
+      win &&
+      Math.min(win.innerWidth || 9999, win.innerHeight || 9999) <= 900
+    ) {
+      return true;
+    }
+  } catch (_) {
+    // ignore
+  }
+  return false;
+}
 
 const WEAPON_IDS = [
   'pistol',
@@ -124,655 +166,249 @@ function mergeColoredParts(parts, includeColors = true) {
   return merged;
 }
 
-// Beveled armor plate helper (extruded 2D polygon centered on Z=0)
-function makeBeveledPlate(points, depth, bevelSize = 0.014, bevelThickness = 0.012) {
-  const shape = new THREE.Shape();
-  shape.moveTo(points[0][0], points[0][1]);
-  for (let i = 1; i < points.length; i++) {
-    shape.lineTo(points[i][0], points[i][1]);
-  }
-  shape.closePath();
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth,
-    bevelEnabled: true,
-    bevelThickness,
-    bevelSize,
-    bevelSegments: 1,
-    curveSegments: 1,
-  });
-  geo.translate(0, 0, -depth * 0.5);
-  return geo;
-}
-
-// Contoured FAST tactical helmet dome (Lathe bottom->top so normals face outward)
+// Contoured FAST tactical helmet dome (8 radial x 3 bands + apex = 40 tris, outward normals)
 function makeTacticalHelmetDome() {
   const profile = [
     new THREE.Vector2(0.242, 0.00),
-    new THREE.Vector2(0.236, 0.07),
-    new THREE.Vector2(0.208, 0.148),
-    new THREE.Vector2(0.155, 0.210),
-    new THREE.Vector2(0.082, 0.248),
+    new THREE.Vector2(0.228, 0.095),
+    new THREE.Vector2(0.155, 0.205),
     new THREE.Vector2(0.000, 0.262),
   ];
-  return new THREE.LatheGeometry(profile, 12);
+  return new THREE.LatheGeometry(profile, 8);
 }
 
 // ---------------------------------------------------------------------------
-// Detailed Stylized Tactical Spec-Ops Soldier Geometries (zero primitive boxes!)
+// Stylized Tactical Spec-Ops Soldier Geometries (Mobile-Optimized <= 420 tris total!)
 // ---------------------------------------------------------------------------
 function buildSoldierGeometries() {
   // Grounded tactical spec-ops palette (rich cobalt + dark gunmetal + brushed steel)
   const cobalt = 0x1a5fd1;       // primary tactical cobalt armor
-  const cobaltHi = 0x2d7be8;     // beveled ridge & upper armor highlight
-  const cobaltDark = 0x124196;   // recessed armor layers & lower greaves
-  const gunmetal = 0x1e2636;     // tactical undersuit, pouches, headset
-  const charcoal = 0x141923;     // gaiter, gloves, belt, rubber soles
-  const steel = 0x728199;        // buckles, clips, antenna whip, toe caps
+  const cobaltHi = 0x2d7be8;     // helmet ridge & upper chest armor highlight
+  const cobaltDark = 0x124196;   // recessed armor layers & pack lid
+  const gunmetal = 0x1e2636;     // tactical undersuit, pack body, headset
+  const charcoal = 0x141923;     // gaiter, gloves, belt, boots
+  const steel = 0x728199;        // comm antenna whip & tactical trim
   const visorDark = 0x0b1220;    // dark-tinted panoramic visor goggles
-  const visorFrame = 0x283244;   // goggle bezel housing
 
-  // Upper body pivoted at waist (0, 0, 0) -> world y = 0.45
+  // Upper body pivoted at waist (0, 0, 0) -> world y = 0.456 (~196 tris!)
   const bodyParts = [
-    // --- Waist & Tactical Utility Belt ---
-    // Tapered gunmetal pelvis/waist undersuit
+    // Tapered athletic V-torso undersuit core (5-seg open cylinder = 10 tris)
     {
-      geo: new THREE.CylinderGeometry(0.185, 0.168, 0.13, 10),
-      y: 0.055,
-      sx: 1.16,
-      sz: 0.80,
-      color: gunmetal,
-    },
-    // Wrapped charcoal tactical utility belt
-    {
-      geo: new THREE.CylinderGeometry(0.206, 0.202, 0.072, 12),
-      y: 0.068,
-      sx: 1.16,
-      sz: 0.82,
-      color: charcoal,
-    },
-    // Brushed steel front belt buckle
-    {
-      geo: makeBeveledPlate(
-        [[-0.045, -0.032], [0.045, -0.032], [0.052, 0], [0.045, 0.032], [-0.045, 0.032], [-0.052, 0]],
-        0.024,
-        0.006,
-        0.006
-      ),
-      y: 0.068,
-      z: -0.168,
-      color: steel,
-    },
-    // Left & right hip utility pouches (sculpted beveled pouch + flap + steel clasp)
-    {
-      geo: makeBeveledPlate([[-0.038, -0.055], [0.038, -0.055], [0.042, 0.048], [-0.042, 0.048]], 0.048, 0.008, 0.007),
-      x: -0.235,
-      y: 0.065,
-      z: -0.01,
-      ry: Math.PI / 2,
-      color: gunmetal,
-    },
-    {
-      geo: makeBeveledPlate([[-0.038, -0.055], [0.038, -0.055], [0.042, 0.048], [-0.042, 0.048]], 0.048, 0.008, 0.007),
-      x: 0.235,
-      y: 0.065,
-      z: -0.01,
-      ry: Math.PI / 2,
-      color: gunmetal,
-    },
-    // Twin rear belt ammo/med pouches (clearly visible from chase camera)
-    {
-      geo: makeBeveledPlate([[-0.048, -0.05], [0.048, -0.05], [0.052, 0.048], [-0.052, 0.048]], 0.055, 0.008, 0.008),
-      x: -0.105,
-      y: 0.072,
-      z: 0.165,
-      color: charcoal,
-    },
-    {
-      geo: makeBeveledPlate([[-0.048, -0.05], [0.048, -0.05], [0.052, 0.048], [-0.052, 0.048]], 0.055, 0.008, 0.008),
-      x: 0.105,
-      y: 0.072,
-      z: 0.165,
-      color: charcoal,
-    },
-    // Steel clasps on rear pouches
-    { geo: new THREE.CylinderGeometry(0.012, 0.012, 0.016, 6), x: -0.105, y: 0.078, z: 0.20, rx: Math.PI / 2, color: steel },
-    { geo: new THREE.CylinderGeometry(0.012, 0.012, 0.016, 6), x: 0.105, y: 0.078, z: 0.20, rx: Math.PI / 2, color: steel },
-
-    // --- Tapered Armored Torso & Plate Carrier Vest ---
-    // Athletic V-tapered dark gunmetal undersuit torso
-    {
-      geo: new THREE.CylinderGeometry(0.228, 0.172, 0.36, 10),
+      geo: new THREE.CylinderGeometry(0.235, 0.172, 0.37, 5, 1, true),
       y: 0.285,
-      sx: 1.12,
-      sz: 0.72,
+      sx: 1.14,
+      sz: 0.74,
       color: gunmetal,
     },
-    // Sculpted beveled front armor plate carrier (hexagonal ballistic plate)
+    // Tactical charcoal utility belt (5-seg open cylinder = 10 tris)
     {
-      geo: makeBeveledPlate(
-        [[-0.145, -0.155], [0.145, -0.155], [0.175, -0.03], [0.145, 0.125], [0.085, 0.165], [-0.085, 0.165], [-0.145, 0.125], [-0.175, -0.03]],
-        0.052,
-        0.014,
-        0.012
-      ),
-      y: 0.295,
-      z: -0.145,
-      rx: -0.07,
-      color: cobalt,
-    },
-    // Raised upper chest angled pectoral highlight plate
-    {
-      geo: makeBeveledPlate(
-        [[-0.13, -0.048], [0.13, -0.048], [0.145, 0.03], [0.085, 0.068], [-0.085, 0.068], [-0.145, 0.03]],
-        0.026,
-        0.009,
-        0.008
-      ),
-      y: 0.365,
-      z: -0.172,
-      rx: -0.12,
-      color: cobaltHi,
-    },
-    // 3 compact front chest tactical mag pouches
-    {
-      geo: makeBeveledPlate([[-0.034, -0.048], [0.034, -0.048], [0.034, 0.048], [-0.034, 0.048]], 0.034, 0.006, 0.006),
-      x: -0.088,
-      y: 0.215,
-      z: -0.175,
+      geo: new THREE.CylinderGeometry(0.206, 0.198, 0.085, 5, 1, true),
+      y: 0.068,
+      sx: 1.16,
+      sz: 0.84,
       color: charcoal,
     },
+    // Raised angled front cobalt ballistic chest plate (12 tris)
     {
-      geo: makeBeveledPlate([[-0.034, -0.048], [0.034, -0.048], [0.034, 0.048], [-0.034, 0.048]], 0.034, 0.006, 0.006),
-      x: 0.0,
-      y: 0.215,
-      z: -0.178,
-      color: charcoal,
-    },
-    {
-      geo: makeBeveledPlate([[-0.034, -0.048], [0.034, -0.048], [0.034, 0.048], [-0.034, 0.048]], 0.034, 0.006, 0.006),
-      x: 0.088,
-      y: 0.215,
-      z: -0.175,
-      color: charcoal,
-    },
-    // Sculpted rear ballistic back-plate carrier
-    {
-      geo: makeBeveledPlate(
-        [[-0.145, -0.15], [0.145, -0.15], [0.172, -0.01], [0.145, 0.135], [-0.145, 0.135], [-0.172, -0.01]],
-        0.048,
-        0.014,
-        0.012
-      ),
-      y: 0.30,
-      z: 0.135,
-      rx: 0.05,
-      color: cobalt,
-    },
-    // Over-shoulder armored clavicle yoke straps (connecting front & rear carrier)
-    {
-      geo: new THREE.CylinderGeometry(0.038, 0.042, 0.22, 6),
-      x: -0.145,
-      y: 0.455,
-      z: 0.0,
-      rx: Math.PI / 2,
-      rz: 0.16,
-      color: cobaltHi,
-    },
-    {
-      geo: new THREE.CylinderGeometry(0.038, 0.042, 0.22, 6),
-      x: 0.145,
-      y: 0.455,
-      z: 0.0,
-      rx: Math.PI / 2,
-      rz: -0.16,
-      color: cobaltHi,
-    },
-    // Ribbed side flank cummerbund plates
-    {
-      geo: makeBeveledPlate([[-0.08, -0.075], [0.08, -0.075], [0.095, 0.065], [-0.095, 0.065]], 0.028, 0.008, 0.007),
-      x: -0.215,
-      y: 0.255,
-      ry: Math.PI / 2,
-      color: cobaltDark,
-    },
-    {
-      geo: makeBeveledPlate([[-0.08, -0.075], [0.08, -0.075], [0.095, 0.065], [-0.095, 0.065]], 0.028, 0.008, 0.007),
-      x: 0.215,
-      y: 0.255,
-      ry: Math.PI / 2,
-      color: cobaltDark,
-    },
-
-    // --- Angled Layered Shoulder Pauldrons (sloped outward-downward over shoulders) ---
-    // Left upper angled cobalt pauldron + lower slate guard
-    {
-      geo: makeBeveledPlate(
-        [[-0.105, -0.055], [0.105, -0.055], [0.12, 0.025], [0.075, 0.065], [-0.075, 0.065], [-0.12, 0.025]],
-        0.045,
-        0.012,
-        0.010
-      ),
-      x: -0.268,
-      y: 0.425,
-      z: -0.005,
-      ry: -Math.PI / 2,
-      rz: -0.44,
-      order: 'ZYX',
-      color: cobalt,
-    },
-    {
-      geo: makeBeveledPlate([[-0.085, -0.036], [0.085, -0.036], [0.098, 0.032], [-0.098, 0.032]], 0.034, 0.008, 0.008),
-      x: -0.292,
-      y: 0.365,
-      z: -0.005,
-      ry: -Math.PI / 2,
-      rz: -0.22,
-      order: 'ZYX',
-      color: cobaltDark,
-    },
-    // Right upper angled cobalt pauldron + lower slate guard
-    {
-      geo: makeBeveledPlate(
-        [[-0.105, -0.055], [0.105, -0.055], [0.12, 0.025], [0.075, 0.065], [-0.075, 0.065], [-0.12, 0.025]],
-        0.045,
-        0.012,
-        0.010
-      ),
-      x: 0.268,
-      y: 0.425,
-      z: -0.005,
-      ry: Math.PI / 2,
-      rz: 0.44,
-      order: 'ZYX',
-      color: cobalt,
-    },
-    {
-      geo: makeBeveledPlate([[-0.085, -0.036], [0.085, -0.036], [0.098, 0.032], [-0.098, 0.032]], 0.034, 0.008, 0.008),
-      x: 0.292,
-      y: 0.365,
-      z: -0.005,
-      ry: Math.PI / 2,
-      rz: 0.22,
-      order: 'ZYX',
-      color: cobaltDark,
-    },
-
-    // --- Sculpted Tactical Backpack + Comm Antenna (star of rear chase-cam!) ---
-    // Contoured main backpack housing
-    {
-      geo: makeBeveledPlate(
-        [[-0.125, -0.11], [0.125, -0.11], [0.14, 0.065], [0.105, 0.125], [-0.105, 0.125], [-0.14, 0.065]],
-        0.10,
-        0.014,
-        0.012
-      ),
+      geo: new THREE.BoxGeometry(0.32, 0.26, 0.095),
       y: 0.315,
-      z: 0.21,
+      z: -0.135,
+      rx: -0.09,
+      color: cobalt,
+    },
+    // Front tactical chest mag carrier bar (12 tris)
+    {
+      geo: new THREE.BoxGeometry(0.26, 0.09, 0.065),
+      y: 0.205,
+      z: -0.168,
+      color: charcoal,
+    },
+    // Angled left & right cobalt shoulder pauldrons (24 tris)
+    {
+      geo: new THREE.BoxGeometry(0.115, 0.145, 0.23),
+      x: -0.265,
+      y: 0.41,
+      z: -0.005,
+      rz: -0.40,
+      color: cobalt,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.115, 0.145, 0.23),
+      x: 0.265,
+      y: 0.41,
+      z: -0.005,
+      rz: 0.40,
+      color: cobalt,
+    },
+    // Sculpted rear tactical backpack + sloped lid + gear roll + comm antenna (38 tris)
+    {
+      geo: new THREE.BoxGeometry(0.26, 0.25, 0.145),
+      y: 0.305,
+      z: 0.195,
       color: gunmetal,
     },
-    // Top beveled cobalt pack lid
     {
-      geo: makeBeveledPlate([[-0.112, -0.042], [0.112, -0.042], [0.095, 0.045], [-0.095, 0.045]], 0.072, 0.011, 0.010),
-      y: 0.402,
-      z: 0.225,
-      rx: -0.26,
+      geo: new THREE.BoxGeometry(0.24, 0.075, 0.135),
+      y: 0.415,
+      z: 0.21,
+      rx: -0.24,
       color: cobaltDark,
     },
-    // Brushed steel backpack clasp straps
-    { geo: new THREE.CylinderGeometry(0.014, 0.014, 0.12, 6), x: -0.065, y: 0.335, z: 0.268, color: steel },
-    { geo: new THREE.CylinderGeometry(0.014, 0.014, 0.12, 6), x: 0.065, y: 0.335, z: 0.268, color: steel },
-    // Lower rolled tactical gear pack strapped beneath backpack
     {
-      geo: new THREE.CylinderGeometry(0.044, 0.044, 0.24, 8),
-      y: 0.175,
-      z: 0.23,
+      geo: new THREE.CylinderGeometry(0.044, 0.044, 0.23, 4, 1, true),
+      y: 0.165,
+      z: 0.22,
       rz: Math.PI / 2,
       color: charcoal,
     },
-    // Side tactical canister / battery pod on right side of pack
     {
-      geo: new THREE.CylinderGeometry(0.034, 0.034, 0.13, 8),
-      x: 0.155,
-      y: 0.285,
-      z: 0.215,
-      color: cobaltDark,
-    },
-    {
-      geo: new THREE.CylinderGeometry(0.038, 0.038, 0.022, 8),
-      x: 0.155,
-      y: 0.352,
-      z: 0.215,
+      geo: new THREE.ConeGeometry(0.015, 0.38, 3),
+      x: -0.125,
+      y: 0.615,
+      z: 0.245,
+      rx: 0.16,
+      rz: 0.10,
       color: steel,
     },
-    // Comm radio mount block + slender brushed-steel comm antenna whip
+    // Ribbed neck gaiter & balaclava head core (5-seg open tapered cylinder = 10 tris)
     {
-      geo: makeBeveledPlate([[-0.032, -0.045], [0.032, -0.045], [0.032, 0.045], [-0.032, 0.045]], 0.042, 0.006, 0.006),
-      x: -0.115,
-      y: 0.435,
-      z: 0.23,
-      color: charcoal,
-    },
-    {
-      geo: new THREE.CylinderGeometry(0.007, 0.014, 0.38, 6),
-      x: -0.135,
-      y: 0.64,
-      z: 0.265,
-      rx: 0.18,
-      rz: 0.11,
-      color: steel,
-    },
-    {
-      geo: new THREE.OctahedronGeometry(0.016, 0),
-      x: -0.155,
-      y: 0.825,
-      z: 0.30,
-      color: charcoal,
-    },
-
-    // --- Neck Gaiter, Head, Panoramic Visor Goggles & Contoured FAST Helmet ---
-    // Ribbed tactical neck gaiter
-    { geo: new THREE.CylinderGeometry(0.116, 0.142, 0.105, 8), y: 0.505, color: charcoal },
-    { geo: new THREE.CylinderGeometry(0.132, 0.136, 0.032, 8), y: 0.535, color: gunmetal },
-    // Sculpted balaclava lower head & jaw
-    {
-      geo: new THREE.SphereGeometry(0.168, 10, 7),
-      y: 0.635,
-      z: -0.005,
-      sx: 0.96,
-      sy: 1.04,
-      sz: 1.04,
-      color: gunmetal,
-    },
-    // Dark charcoal lower mouth/jaw respirator guard
-    {
-      geo: new THREE.CylinderGeometry(0.145, 0.125, 0.095, 8, 1, false, -Math.PI * 0.38, Math.PI * 0.76),
+      geo: new THREE.CylinderGeometry(0.168, 0.125, 0.22, 5, 1, true),
       y: 0.585,
-      z: -0.02,
-      ry: Math.PI,
+      z: -0.005,
       color: charcoal,
     },
-    // Curved dark-tinted panoramic visor goggles (wraps temple-to-temple across -Z face)
+    // Curved dark-tinted panoramic visor goggles wrapping -Z face (4-seg open arc = 8 tris)
     {
-      geo: new THREE.CylinderGeometry(0.192, 0.182, 0.098, 10, 1, false, -Math.PI * 0.43, Math.PI * 0.86),
+      geo: new THREE.CylinderGeometry(0.194, 0.184, 0.102, 4, 1, true, -Math.PI * 0.43, Math.PI * 0.86),
       y: 0.652,
       z: -0.012,
       ry: Math.PI,
       color: visorDark,
     },
-    // Upper & lower goggle housing frames
-    {
-      geo: new THREE.CylinderGeometry(0.20, 0.196, 0.022, 10, 1, false, -Math.PI * 0.45, Math.PI * 0.90),
-      y: 0.704,
-      z: -0.012,
-      ry: Math.PI,
-      color: visorFrame,
-    },
-    {
-      geo: new THREE.CylinderGeometry(0.188, 0.182, 0.02, 10, 1, false, -Math.PI * 0.43, Math.PI * 0.86),
-      y: 0.598,
-      z: -0.012,
-      ry: Math.PI,
-      color: visorFrame,
-    },
-
-    // Contoured tactical FAST helmet dome (LatheGeometry, smooth normals)
+    // Contoured FAST tactical helmet dome (8-seg Lathe = 40 tris, outward normals)
     {
       geo: makeTacticalHelmetDome(),
       y: 0.665,
       z: 0.01,
-      sx: 1.02,
+      sx: 1.03,
       sy: 0.98,
-      sz: 1.08,
+      sz: 1.09,
       color: cobalt,
     },
-    // Swept rear nape armor skirt (wraps back of skull cleanly)
+    // Center helmet spine ridge crest (12 tris)
     {
-      geo: new THREE.CylinderGeometry(0.236, 0.248, 0.095, 10, 1, false, -Math.PI * 0.36, Math.PI * 0.72),
-      y: 0.642,
-      z: 0.022,
-      color: cobaltDark,
-    },
-    // Contoured brow visor brim
-    {
-      geo: new THREE.CylinderGeometry(0.238, 0.252, 0.032, 10, 1, false, -Math.PI * 0.32, Math.PI * 0.64),
-      y: 0.706,
-      z: -0.015,
-      ry: Math.PI,
-      rx: -0.14,
-      color: cobaltHi,
-    },
-    // Sculpted center top spine ridge crest running front-to-back
-    {
-      geo: makeBeveledPlate(
-        [[-0.17, -0.024], [0.16, -0.024], [0.135, 0.034], [-0.125, 0.042]],
-        0.068,
-        0.01,
-        0.01
-      ),
+      geo: new THREE.BoxGeometry(0.082, 0.056, 0.33),
       y: 0.905,
       z: 0.012,
-      ry: Math.PI / 2,
       color: cobaltHi,
     },
-    // Forehead NVG tactical shroud mount
+    // Faceted side comms headset ear-cups (2 x 8-tri squashed octahedra = 16 tris)
     {
-      geo: makeBeveledPlate([[-0.042, -0.034], [0.042, -0.034], [0.032, 0.038], [-0.032, 0.038]], 0.032, 0.007, 0.007),
-      y: 0.758,
-      z: -0.235,
-      rx: -0.22,
-      color: gunmetal,
-    },
-    // Side helmet ARC accessory rails (left & right)
-    {
-      geo: makeBeveledPlate([[-0.095, -0.016], [0.095, -0.016], [0.085, 0.02], [-0.085, 0.02]], 0.022, 0.005, 0.005),
-      x: -0.228,
-      y: 0.705,
-      z: 0.015,
-      ry: Math.PI / 2,
+      geo: new THREE.OctahedronGeometry(0.082, 0),
+      x: -0.226,
+      y: 0.63,
+      z: 0.016,
+      sx: 0.55,
+      sy: 1.0,
+      sz: 0.95,
       color: gunmetal,
     },
     {
-      geo: makeBeveledPlate([[-0.095, -0.016], [0.095, -0.016], [0.085, 0.02], [-0.085, 0.02]], 0.022, 0.005, 0.005),
-      x: 0.228,
-      y: 0.705,
-      z: 0.015,
-      ry: Math.PI / 2,
+      geo: new THREE.OctahedronGeometry(0.082, 0),
+      x: 0.226,
+      y: 0.63,
+      z: 0.016,
+      sx: 0.55,
+      sy: 1.0,
+      sz: 0.95,
       color: gunmetal,
-    },
-    // Side comms headset ear-cups (cushions + beveled outer shells + steel struts + mic boom)
-    { geo: new THREE.CylinderGeometry(0.084, 0.084, 0.026, 8), x: -0.212, y: 0.625, z: 0.018, rz: Math.PI / 2, color: charcoal },
-    { geo: new THREE.CylinderGeometry(0.066, 0.078, 0.048, 8), x: -0.238, y: 0.625, z: 0.018, rz: Math.PI / 2, color: gunmetal },
-    { geo: new THREE.CylinderGeometry(0.024, 0.024, 0.056, 6), x: -0.244, y: 0.625, z: 0.018, rz: Math.PI / 2, color: steel },
-    { geo: new THREE.CylinderGeometry(0.084, 0.084, 0.026, 8), x: 0.212, y: 0.625, z: 0.018, rz: Math.PI / 2, color: charcoal },
-    { geo: new THREE.CylinderGeometry(0.066, 0.078, 0.048, 8), x: 0.238, y: 0.625, z: 0.018, rz: -Math.PI / 2, color: gunmetal },
-    { geo: new THREE.CylinderGeometry(0.024, 0.024, 0.056, 6), x: 0.244, y: 0.625, z: 0.018, rz: Math.PI / 2, color: steel },
-    // Headset rail mounting forks
-    { geo: new THREE.CylinderGeometry(0.011, 0.011, 0.085, 6), x: -0.238, y: 0.672, z: 0.018, color: steel },
-    { geo: new THREE.CylinderGeometry(0.011, 0.011, 0.085, 6), x: 0.238, y: 0.672, z: 0.018, color: steel },
-    // Left cheek comm mic boom
-    {
-      geo: new THREE.CylinderGeometry(0.010, 0.010, 0.16, 6),
-      x: -0.175,
-      y: 0.575,
-      z: -0.095,
-      rx: Math.PI / 2,
-      rz: 0.48,
-      color: charcoal,
     },
   ];
   const bodyGeo = mergeColoredParts(bodyParts);
 
-  // Subtle tactical steel-cyan rim highlights (razor-thin accents, zero neon plastic!)
+  // Subtle tactical steel-cyan rim highlights (26 tris total, zero neon plastic!)
   const trimGeo = mergeColoredParts(
     [
-      // Thin curved panoramic visor lower-rim cyan highlight
+      // Thin curved panoramic visor lower-rim cyan highlight (4-seg open arc = 8 tris)
       {
-        geo: new THREE.CylinderGeometry(0.194, 0.192, 0.015, 10, 1, false, -Math.PI * 0.40, Math.PI * 0.80),
-        y: 0.626,
+        geo: new THREE.CylinderGeometry(0.197, 0.195, 0.018, 4, 1, true, -Math.PI * 0.40, Math.PI * 0.80),
+        y: 0.624,
         z: -0.014,
         ry: Math.PI,
       },
-      // Fine shoulder pauldron edge strips
-      { geo: new THREE.CylinderGeometry(0.011, 0.011, 0.17, 5), x: -0.285, y: 0.435, z: -0.005, rx: Math.PI / 2 },
-      { geo: new THREE.CylinderGeometry(0.011, 0.011, 0.17, 5), x: 0.285, y: 0.435, z: -0.005, rx: Math.PI / 2 },
-      // Slim backpack tactical status chevron bar
-      { geo: new THREE.CylinderGeometry(0.011, 0.011, 0.14, 5), y: 0.365, z: 0.268, rz: Math.PI / 2 },
-      // Tiny chest tactical collar bar
-      { geo: new THREE.CylinderGeometry(0.010, 0.010, 0.13, 5), y: 0.415, z: -0.184, rz: Math.PI / 2 },
-      // Tiny radio status LED dot
-      { geo: new THREE.OctahedronGeometry(0.016, 0), x: -0.115, y: 0.465, z: 0.256 },
+      // Fine shoulder pauldron cyan trim bars (2 x 3-seg open = 12 tris)
+      { geo: new THREE.CylinderGeometry(0.013, 0.013, 0.21, 3, 1, true), x: -0.285, y: 0.435, z: -0.005, rx: Math.PI / 2 },
+      { geo: new THREE.CylinderGeometry(0.013, 0.013, 0.21, 3, 1, true), x: 0.285, y: 0.435, z: -0.005, rx: Math.PI / 2 },
+      // Slim backpack tactical status chevron bar (3-seg open = 6 tris)
+      { geo: new THREE.CylinderGeometry(0.013, 0.013, 0.15, 3, 1, true), y: 0.365, z: 0.272, rz: Math.PI / 2 },
     ],
     false
   );
 
-  // Tapered armored leg pivoted at hip (0, 0, 0) extending down to sole at y = -0.46
+  // Tapered armored leg pivoted at hip (0, 0, 0) extending down to sole at y = -0.456 (30 tris/leg!)
   const legGeo = mergeColoredParts([
-    // Tapered thigh in dark gunmetal undersuit
-    { geo: new THREE.CylinderGeometry(0.094, 0.076, 0.205, 8), y: -0.105, sx: 1.02, sz: 1.08, color: gunmetal },
-    // Sculpted cobalt tactical thigh armor panel
+    // Tapered thigh+shin trouser leg in dark gunmetal (5-seg open cylinder = 10 tris)
+    { geo: new THREE.CylinderGeometry(0.094, 0.066, 0.34, 5, 1, true), y: -0.175, sx: 1.02, sz: 1.08, color: gunmetal },
+    // Domed cobalt tactical knee pad (8-tri faceted octahedron)
     {
-      geo: makeBeveledPlate([[-0.048, -0.068], [0.048, -0.068], [0.056, 0.055], [-0.056, 0.055]], 0.028, 0.007, 0.006),
-      y: -0.105,
-      z: -0.068,
-      color: cobaltDark,
-    },
-    // Articulated knee pad strap + beveled domed cobalt knee guard
-    { geo: new THREE.CylinderGeometry(0.082, 0.080, 0.052, 8), y: -0.215, color: charcoal },
-    {
-      geo: new THREE.SphereGeometry(0.068, 7, 5),
-      y: -0.215,
+      geo: new THREE.OctahedronGeometry(0.068, 0),
+      y: -0.212,
       z: -0.048,
       sx: 1.05,
-      sy: 1.15,
+      sy: 1.12,
       sz: 0.72,
       color: cobalt,
     },
-    // Tapered armored shin greave
-    { geo: new THREE.CylinderGeometry(0.075, 0.064, 0.145, 8), y: -0.298, color: cobaltDark },
+    // Sculpted combat boot extending cleanly to y = -0.456 (12 tris)
     {
-      geo: makeBeveledPlate([[-0.042, -0.062], [0.042, -0.062], [0.052, 0.055], [-0.052, 0.055]], 0.026, 0.007, 0.006),
-      y: -0.298,
-      z: -0.056,
-      color: cobalt,
-    },
-    // Sculpted combat boot ankle collar
-    { geo: new THREE.CylinderGeometry(0.072, 0.082, 0.085, 8), y: -0.39, color: charcoal },
-    // Sculpted tapered boot vamp / toe-box
-    {
-      geo: new THREE.CylinderGeometry(0.056, 0.068, 0.175, 8),
-      y: -0.402,
-      z: -0.056,
-      rx: Math.PI / 2,
-      sx: 1.16,
-      sz: 0.82,
-      color: gunmetal,
-    },
-    // Reinforced steel toe-cap
-    {
-      geo: new THREE.SphereGeometry(0.056, 6, 5),
-      y: -0.402,
-      z: -0.132,
-      sx: 1.12,
-      sy: 0.76,
-      sz: 0.85,
-      color: steel,
-    },
-    // Thick lugged charcoal rubber sole (bottom sits cleanly at y = -0.456)
-    {
-      geo: new THREE.CylinderGeometry(0.078, 0.084, 0.032, 8),
-      y: -0.440,
-      z: -0.042,
-      sx: 0.98,
-      sz: 1.48,
+      geo: new THREE.BoxGeometry(0.145, 0.116, 0.235),
+      y: -0.398,
+      z: -0.045,
       color: charcoal,
     },
   ]);
 
-  // Armored right arm (trigger arm) pivoted at shoulder (0, 0, 0)
+  // Armored right arm (trigger arm) pivoted at shoulder (0, 0, 0) (20 tris!)
   const rightArmGeo = mergeColoredParts([
-    // Tapered gunmetal bicep
-    { geo: new THREE.CylinderGeometry(0.068, 0.058, 0.155, 7), y: -0.06, z: -0.03, rx: 0.42, color: gunmetal },
-    // Cobalt armored bicep guard
+    // Tapered gunmetal bicep sleeve (4-seg open cylinder = 8 tris)
+    { geo: new THREE.CylinderGeometry(0.068, 0.056, 0.17, 4, 1, true), y: -0.065, z: -0.032, rx: 0.42, color: gunmetal },
+    // Cobalt armored forearm gauntlet + tactical glove gripping handle (12 tris)
     {
-      geo: makeBeveledPlate([[-0.04, -0.048], [0.04, -0.048], [0.044, 0.044], [-0.044, 0.044]], 0.025, 0.006, 0.006),
-      x: 0.048,
-      y: -0.055,
-      z: -0.025,
-      ry: Math.PI / 2,
-      color: cobalt,
-    },
-    // Articulated elbow cap
-    { geo: new THREE.SphereGeometry(0.056, 6, 5), y: -0.115, z: -0.065, color: charcoal },
-    // Armored forearm gauntlet extending cleanly to weapon grip
-    {
-      geo: new THREE.CylinderGeometry(0.060, 0.050, 0.22, 7),
-      x: -0.022,
+      geo: new THREE.BoxGeometry(0.096, 0.096, 0.27),
+      x: -0.024,
       y: -0.114,
-      z: -0.18,
-      rx: Math.PI / 2,
-      rz: 0.19,
+      z: -0.19,
+      ry: 0.18,
       color: cobaltDark,
     },
-    // Forearm bracer ridge
-    {
-      geo: new THREE.CylinderGeometry(0.032, 0.028, 0.14, 6),
-      x: 0.012,
-      y: -0.114,
-      z: -0.18,
-      rx: Math.PI / 2,
-      rz: 0.19,
-      color: cobalt,
-    },
-    // Tactical charcoal glove + steel knuckle guard gripping handle
-    { geo: new THREE.SphereGeometry(0.056, 6, 5), x: -0.045, y: -0.112, z: -0.295, sx: 0.95, sy: 0.95, sz: 1.15, color: charcoal },
-    { geo: new THREE.CylinderGeometry(0.016, 0.016, 0.075, 5), x: -0.045, y: -0.09, z: -0.32, rz: Math.PI / 2, color: steel },
   ]);
 
-  // Armored left arm (support arm) pivoted at shoulder (0, 0, 0)
+  // Armored left arm (support arm) pivoted at shoulder (0, 0, 0) (20 tris!)
   const leftArmGeo = mergeColoredParts([
-    // Tapered gunmetal bicep
-    { geo: new THREE.CylinderGeometry(0.068, 0.058, 0.155, 7), y: -0.06, z: -0.03, rx: 0.44, rz: 0.15, color: gunmetal },
-    // Cobalt armored bicep guard
+    // Tapered gunmetal bicep sleeve (4-seg open cylinder = 8 tris)
+    { geo: new THREE.CylinderGeometry(0.068, 0.056, 0.17, 4, 1, true), y: -0.065, z: -0.032, rx: 0.44, rz: 0.15, color: gunmetal },
+    // Cobalt armored support forearm gauntlet cradling handguard (12 tris)
     {
-      geo: makeBeveledPlate([[-0.04, -0.048], [0.04, -0.048], [0.044, 0.044], [-0.044, 0.044]], 0.025, 0.006, 0.006),
-      x: -0.048,
-      y: -0.055,
-      z: -0.025,
-      ry: Math.PI / 2,
-      color: cobalt,
-    },
-    // Articulated elbow cap
-    { geo: new THREE.SphereGeometry(0.056, 6, 5), x: 0.025, y: -0.118, z: -0.072, color: charcoal },
-    // Armored forearm gauntlet reaching cleanly across to weapon foregrip
-    {
-      geo: new THREE.CylinderGeometry(0.060, 0.050, 0.30, 7),
+      geo: new THREE.BoxGeometry(0.096, 0.096, 0.32),
       x: 0.155,
       y: -0.116,
-      z: -0.194,
-      rx: Math.PI / 2,
-      rz: -0.78,
+      z: -0.196,
+      ry: -0.78,
       color: cobaltDark,
     },
-    // Tactical support glove cradling handguard
-    { geo: new THREE.SphereGeometry(0.056, 6, 5), x: 0.285, y: -0.115, z: -0.315, sx: 1.05, sy: 0.92, sz: 1.12, color: charcoal },
-    { geo: new THREE.CylinderGeometry(0.015, 0.015, 0.07, 5), x: 0.285, y: -0.138, z: -0.32, rz: Math.PI / 2, color: steel },
   ]);
 
-  // Grounded contact shadow disc
-  const shadowGeo = new THREE.CircleGeometry(0.35, 14);
+  // Grounded desktop per-unit shadow disc (6 tris; hidden on mobile in favor of shared crowd disc)
+  const shadowGeo = new THREE.CircleGeometry(0.35, 6);
   shadowGeo.rotateX(-Math.PI / 2);
 
-  // Compact crisp warm muzzle flash (0.55x scale so soldiers remain crystal clear!)
+  // Compact crisp warm muzzle flash (8 tris, 0.55x size so soldiers stay sharp!)
   const muzzleGeo = mergeColoredParts(
-    [
-      { geo: new THREE.OctahedronGeometry(0.105, 0), z: -0.09, sx: 0.95, sy: 0.95, sz: 2.15 },
-      { geo: new THREE.OctahedronGeometry(0.065, 0), z: -0.04, sx: 2.5, sy: 0.45, sz: 0.45 },
-      { geo: new THREE.OctahedronGeometry(0.065, 0), z: -0.04, sx: 0.45, sy: 2.5, sz: 0.45 },
-    ],
+    [{ geo: new THREE.OctahedronGeometry(0.115, 0), z: -0.09, sx: 1.05, sy: 1.05, sz: 2.2 }],
     false
   );
 
-  // Blue tactical armor fragment shard geometry for lost soldiers
+  // Blue tactical armor fragment shard geometry for lost soldiers (8 tris)
   const shardGeo = new THREE.OctahedronGeometry(0.115, 0);
 
   return {
@@ -788,7 +424,7 @@ function buildSoldierGeometries() {
 }
 
 // ---------------------------------------------------------------------------
-// 7 Refined Tactical Held Weapon Geometries (pivoted at grip, pointing -Z)
+// 7 Crisp Low-Poly Held Weapon Geometries (<= 90 tris each, pivoted at grip)
 // ---------------------------------------------------------------------------
 function buildWeaponGeometries() {
   const gunmetal = 0x2b303a;
@@ -806,88 +442,45 @@ function buildWeaponGeometries() {
 
   const map = {};
 
-  // 1) Tactical Pistol (contoured grip + beveled slide + steel barrel + cyan iron sight)
+  // 1) Tactical Pistol (30 tris)
   map.pistol = mergeColoredParts([
-    { geo: new THREE.CylinderGeometry(0.036, 0.042, 0.14, 6), y: -0.06, z: 0.02, rx: 0.26, sz: 1.25, color: darkSteel },
-    {
-      geo: makeBeveledPlate([[-0.036, -0.036], [0.036, -0.036], [0.032, 0.044], [-0.032, 0.044]], 0.28, 0.008, 0.008),
-      y: 0.035,
-      z: -0.095,
-      color: gunmetal,
-    },
-    { geo: new THREE.CylinderGeometry(0.022, 0.022, 0.10, 8), y: 0.042, z: -0.25, rx: Math.PI / 2, color: brushedSteel },
-    { geo: new THREE.CapsuleGeometry(0.011, 0.16, 3, 6), y: 0.088, z: -0.10, rx: Math.PI / 2, color: cyanAccent },
+    { geo: new THREE.BoxGeometry(0.072, 0.135, 0.082), y: -0.06, z: 0.02, rx: 0.24, color: darkSteel },
+    { geo: new THREE.BoxGeometry(0.082, 0.095, 0.30), y: 0.036, z: -0.10, color: gunmetal },
+    { geo: new THREE.CylinderGeometry(0.014, 0.014, 0.22, 3, 1, true), y: 0.09, z: -0.10, rx: Math.PI / 2, color: cyanAccent },
   ]);
 
-  // 2) Tactical SMG (vented cylindrical shroud + curved mag + folded stock + optic)
+  // 2) Tactical SMG (58 tris)
   map.smg = mergeColoredParts([
-    { geo: new THREE.CylinderGeometry(0.036, 0.042, 0.14, 6), y: -0.06, z: 0.04, rx: 0.24, sz: 1.2, color: darkSteel },
-    { geo: new THREE.CylinderGeometry(0.024, 0.028, 0.18, 6), y: 0.035, z: 0.14, rx: Math.PI / 2, color: darkSteel },
-    {
-      geo: makeBeveledPlate([[-0.046, -0.052], [0.046, -0.052], [0.040, 0.058], [-0.040, 0.058]], 0.34, 0.01, 0.01),
-      y: 0.042,
-      z: -0.09,
-      color: gunmetal,
-    },
-    // Extended angled mag
-    { geo: new THREE.CylinderGeometry(0.028, 0.026, 0.21, 6), y: -0.095, z: -0.16, rx: -0.24, sz: 1.4, color: darkSteel },
-    // Vented barrel jacket + steel suppressor muzzle
-    { geo: new THREE.CylinderGeometry(0.044, 0.044, 0.18, 8), y: 0.042, z: -0.34, rx: Math.PI / 2, color: darkSteel },
-    { geo: new THREE.CylinderGeometry(0.026, 0.028, 0.12, 8), y: 0.042, z: -0.46, rx: Math.PI / 2, color: brushedSteel },
-    // Compact holo sight w/ cyan lens rim
-    { geo: new THREE.CylinderGeometry(0.034, 0.034, 0.09, 8), y: 0.122, z: -0.08, rx: Math.PI / 2, color: darkSteel },
-    { geo: new THREE.CylinderGeometry(0.024, 0.024, 0.096, 8), y: 0.122, z: -0.08, rx: Math.PI / 2, color: cyanAccent },
+    { geo: new THREE.BoxGeometry(0.076, 0.135, 0.082), y: -0.06, z: 0.04, rx: 0.22, color: darkSteel },
+    { geo: new THREE.BoxGeometry(0.102, 0.118, 0.38), y: 0.042, z: -0.09, color: gunmetal },
+    { geo: new THREE.BoxGeometry(0.056, 0.20, 0.076), y: -0.095, z: -0.16, rx: -0.22, color: darkSteel },
+    { geo: new THREE.CylinderGeometry(0.036, 0.038, 0.26, 5, 1, true), y: 0.042, z: -0.39, rx: Math.PI / 2, color: brushedSteel },
+    { geo: new THREE.BoxGeometry(0.058, 0.048, 0.14), y: 0.122, z: -0.09, color: cyanAccent },
   ]);
 
-  // 3) Combat Shotgun (sculpted stock + twin barrels + ribbed pump + underbarrel shell tube)
+  // 3) Combat Shotgun (56 tris)
   map.shotgun = mergeColoredParts([
-    {
-      geo: makeBeveledPlate([[-0.038, -0.045], [0.038, -0.045], [0.034, 0.048], [-0.034, 0.048]], 0.22, 0.01, 0.01),
-      y: -0.01,
-      z: 0.15,
-      rx: -0.16,
-      color: gripWood,
-    },
-    {
-      geo: makeBeveledPlate([[-0.052, -0.056], [0.052, -0.056], [0.046, 0.062], [-0.046, 0.062]], 0.30, 0.01, 0.01),
-      y: 0.04,
-      z: -0.06,
-      color: darkSteel,
-    },
-    // Twin steel barrels
-    { geo: new THREE.CylinderGeometry(0.032, 0.034, 0.50, 8), x: -0.034, y: 0.078, z: -0.37, rx: Math.PI / 2, color: gunmetal },
-    { geo: new THREE.CylinderGeometry(0.032, 0.034, 0.50, 8), x: 0.034, y: 0.078, z: -0.37, rx: Math.PI / 2, color: gunmetal },
-    // Underbarrel tubular magazine
-    { geo: new THREE.CylinderGeometry(0.028, 0.028, 0.44, 8), y: 0.015, z: -0.34, rx: Math.PI / 2, color: brushedSteel },
-    // Ribbed tactical amber/wood pump foregrip
-    { geo: new THREE.CylinderGeometry(0.055, 0.052, 0.22, 8), y: 0.012, z: -0.33, rx: Math.PI / 2, sx: 1.2, color: amber },
+    { geo: new THREE.BoxGeometry(0.088, 0.108, 0.22), y: -0.008, z: 0.15, rx: -0.15, color: gripWood },
+    { geo: new THREE.BoxGeometry(0.116, 0.128, 0.30), y: 0.04, z: -0.06, color: darkSteel },
+    { geo: new THREE.CylinderGeometry(0.032, 0.034, 0.50, 5, 1, true), x: -0.034, y: 0.078, z: -0.37, rx: Math.PI / 2, color: gunmetal },
+    { geo: new THREE.CylinderGeometry(0.032, 0.034, 0.50, 5, 1, true), x: 0.034, y: 0.078, z: -0.37, rx: Math.PI / 2, color: gunmetal },
+    { geo: new THREE.BoxGeometry(0.135, 0.082, 0.24), y: 0.008, z: -0.33, color: amber },
   ]);
 
-  // 4) Satin Gold Minigun (6 satin-gold barrels + ribbed gunmetal cooling shroud + ammo drum)
+  // 4) Satin Gold Minigun (74 tris — preserves unmistakable 6-barrel golden silhouette!)
   const minigunParts = [
-    // Heavy sculpted motor housing
-    {
-      geo: new THREE.CylinderGeometry(0.115, 0.125, 0.28, 10),
-      y: 0.02,
-      z: 0.01,
-      rx: Math.PI / 2,
-      color: gunmetal,
-    },
-    // Gold rear receiver cap & brass ammo drum
-    { geo: new THREE.CylinderGeometry(0.12, 0.12, 0.06, 10), y: 0.02, z: 0.14, rx: Math.PI / 2, color: deepGold },
-    { geo: new THREE.CylinderGeometry(0.105, 0.105, 0.21, 10), y: -0.125, z: -0.04, rz: Math.PI / 2, color: satinGold },
-    { geo: new THREE.CylinderGeometry(0.072, 0.072, 0.225, 10), y: -0.125, z: -0.04, rz: Math.PI / 2, color: darkSteel },
-    // Top chainsaw carry bar
-    { geo: new THREE.TorusGeometry(0.10, 0.018, 6, 12, Math.PI), y: 0.10, z: -0.02, ry: Math.PI / 2, color: darkSteel },
-    // Ribbed cooling shroud collar & gold barrel clamp rings
-    { geo: new THREE.CylinderGeometry(0.116, 0.116, 0.12, 10), y: 0.03, z: -0.22, rx: Math.PI / 2, color: darkSteel },
-    { geo: new THREE.CylinderGeometry(0.114, 0.114, 0.048, 10), y: 0.03, z: -0.38, rx: Math.PI / 2, color: satinGold },
-    { geo: new THREE.CylinderGeometry(0.122, 0.122, 0.056, 10), y: 0.03, z: -0.66, rx: Math.PI / 2, color: deepGold },
+    // Heavy gunmetal motor receiver (12 tris)
+    { geo: new THREE.BoxGeometry(0.21, 0.20, 0.28), y: 0.02, z: 0.01, color: gunmetal },
+    // Underslung satin-gold ammo drum (4-seg capped = 16 tris)
+    { geo: new THREE.CylinderGeometry(0.105, 0.105, 0.21, 4), y: -0.125, z: -0.04, rz: Math.PI / 2, color: satinGold },
+    // Front golden barrel clamp ring (5-seg open = 10 tris)
+    { geo: new THREE.CylinderGeometry(0.122, 0.122, 0.068, 5, 1, true), y: 0.03, z: -0.65, rx: Math.PI / 2, color: deepGold },
   ];
+  // 6 crisp satin-gold rotary barrels (6 x 3-seg open = 36 tris)
   for (let b = 0; b < 6; b++) {
     const a = (b / 6) * Math.PI * 2;
     minigunParts.push({
-      geo: new THREE.CylinderGeometry(0.021, 0.021, 0.62, 6),
+      geo: new THREE.CylinderGeometry(0.022, 0.022, 0.62, 3, 1, true),
       x: Math.cos(a) * 0.068,
       y: 0.03 + Math.sin(a) * 0.068,
       z: -0.43,
@@ -897,63 +490,33 @@ function buildWeaponGeometries() {
   }
   map.gold_minigun = mergeColoredParts(minigunParts);
 
-  // 5) Flamethrower (dark shroud + twin pressurized canisters + gauge + flared igniter nozzle)
+  // 5) Flamethrower (68 tris — dark frame + twin orange tanks + flared nozzle)
   map.flamethrower = mergeColoredParts([
-    {
-      geo: makeBeveledPlate([[-0.062, -0.062], [0.062, -0.062], [0.056, 0.068], [-0.056, 0.068]], 0.38, 0.012, 0.01),
-      y: 0.045,
-      z: -0.08,
-      color: gunmetal,
-    },
-    // Twin underslung orange fuel tanks
-    { geo: new THREE.CapsuleGeometry(0.056, 0.24, 4, 8), x: -0.052, y: -0.095, z: -0.14, rx: Math.PI / 2, color: orangeTank },
-    { geo: new THREE.CapsuleGeometry(0.056, 0.24, 4, 8), x: 0.052, y: -0.095, z: -0.14, rx: Math.PI / 2, color: orangeTank },
-    // Brass pressure gauge dial
-    { geo: new THREE.CylinderGeometry(0.032, 0.032, 0.025, 8), y: 0.132, z: -0.08, color: brushedSteel },
-    // Wide vented shroud & flared nozzle bell
-    { geo: new THREE.CylinderGeometry(0.056, 0.052, 0.34, 10), y: 0.045, z: -0.42, rx: Math.PI / 2, color: darkSteel },
-    { geo: new THREE.CylinderGeometry(0.086, 0.062, 0.11, 10), y: 0.045, z: -0.62, rx: Math.PI / 2, color: amber },
+    { geo: new THREE.BoxGeometry(0.135, 0.135, 0.38), y: 0.045, z: -0.08, color: gunmetal },
+    { geo: new THREE.CylinderGeometry(0.056, 0.056, 0.30, 4), x: -0.054, y: -0.095, z: -0.14, rx: Math.PI / 2, color: orangeTank },
+    { geo: new THREE.CylinderGeometry(0.056, 0.056, 0.30, 4), x: 0.054, y: -0.095, z: -0.14, rx: Math.PI / 2, color: orangeTank },
+    { geo: new THREE.CylinderGeometry(0.058, 0.052, 0.34, 6, 1, true), y: 0.045, z: -0.42, rx: Math.PI / 2, color: darkSteel },
+    { geo: new THREE.CylinderGeometry(0.088, 0.062, 0.11, 6, 1, true), y: 0.045, z: -0.62, rx: Math.PI / 2, color: amber },
   ]);
 
-  // 6) Plasma Laser (dark carbon chamfered railgun + recessed cyan/magenta magnetic rails)
+  // 6) Plasma Laser (56 tris — dark carbon railgun + magenta core + twin cyan rails)
   map.plasma_laser = mergeColoredParts([
-    {
-      geo: makeBeveledPlate([[-0.06, -0.062], [0.06, -0.062], [0.05, 0.07], [-0.05, 0.07]], 0.38, 0.012, 0.01),
-      y: 0.035,
-      z: -0.04,
-      color: darkSteel,
-    },
-    // Recessed glowing magenta plasma core
-    { geo: new THREE.CylinderGeometry(0.036, 0.036, 0.56, 8), y: 0.042, z: -0.36, rx: Math.PI / 2, color: magentaAccent },
-    // Twin dark carbon shrouds with subtle cyan accelerator rails
-    {
-      geo: makeBeveledPlate([[-0.068, -0.016], [0.068, -0.016], [0.056, 0.018], [-0.056, 0.018]], 0.64, 0.006, 0.006),
-      y: 0.105,
-      z: -0.38,
-      color: gunmetal,
-    },
-    {
-      geo: makeBeveledPlate([[-0.068, -0.018], [0.068, -0.018], [0.056, 0.016], [-0.056, 0.016]], 0.64, 0.006, 0.006),
-      y: -0.022,
-      z: -0.38,
-      color: gunmetal,
-    },
-    { geo: new THREE.CapsuleGeometry(0.014, 0.56, 3, 6), y: 0.082, z: -0.38, rx: Math.PI / 2, color: cyanAccent },
-    { geo: new THREE.CapsuleGeometry(0.014, 0.56, 3, 6), y: 0.002, z: -0.38, rx: Math.PI / 2, color: cyanAccent },
+    { geo: new THREE.BoxGeometry(0.13, 0.138, 0.38), y: 0.035, z: -0.04, color: darkSteel },
+    { geo: new THREE.CylinderGeometry(0.038, 0.038, 0.56, 4, 1, true), y: 0.042, z: -0.36, rx: Math.PI / 2, color: magentaAccent },
+    { geo: new THREE.BoxGeometry(0.136, 0.036, 0.64), y: 0.105, z: -0.38, color: gunmetal },
+    { geo: new THREE.BoxGeometry(0.136, 0.036, 0.64), y: -0.022, z: -0.38, color: gunmetal },
+    { geo: new THREE.CylinderGeometry(0.016, 0.016, 0.58, 3, 1, true), y: 0.082, z: -0.38, rx: Math.PI / 2, color: cyanAccent },
+    { geo: new THREE.CylinderGeometry(0.016, 0.016, 0.58, 3, 1, true), y: 0.002, z: -0.38, rx: Math.PI / 2, color: cyanAccent },
   ]);
 
-  // 7) Rocket Launcher (ribbed olive-charcoal tube + flared exhaust + gold bands + optic + warhead)
+  // 7) Rocket Launcher (72 tris — olive tube + flared exhaust + gold clamps + optic + crimson warhead)
   map.rocket_launcher = mergeColoredParts([
-    { geo: new THREE.CylinderGeometry(0.108, 0.108, 0.88, 10), y: 0.11, z: -0.18, rx: Math.PI / 2, color: olive },
-    { geo: new THREE.CylinderGeometry(0.155, 0.108, 0.18, 10), y: 0.11, z: 0.32, rx: Math.PI / 2, color: darkSteel },
-    { geo: new THREE.CylinderGeometry(0.122, 0.122, 0.062, 10), y: 0.11, z: -0.10, rx: Math.PI / 2, color: satinGold },
-    { geo: new THREE.CylinderGeometry(0.122, 0.122, 0.062, 10), y: 0.11, z: -0.52, rx: Math.PI / 2, color: satinGold },
-    // Side target optic pod
-    { geo: new THREE.CylinderGeometry(0.036, 0.036, 0.22, 8), x: 0.125, y: 0.16, z: -0.22, rx: Math.PI / 2, color: gunmetal },
-    { geo: new THREE.CylinderGeometry(0.024, 0.024, 0.23, 8), x: 0.125, y: 0.16, z: -0.22, rx: Math.PI / 2, color: cyanAccent },
-    // Protruding crimson warhead nose
-    { geo: new THREE.ConeGeometry(0.098, 0.24, 10), y: 0.11, z: -0.71, rx: -Math.PI / 2, color: crimsonTip },
-    { geo: new THREE.ConeGeometry(0.038, 0.08, 8), y: 0.11, z: -0.83, rx: -Math.PI / 2, color: brushedSteel },
+    { geo: new THREE.CylinderGeometry(0.108, 0.108, 0.88, 6, 1, true), y: 0.11, z: -0.18, rx: Math.PI / 2, color: olive },
+    { geo: new THREE.CylinderGeometry(0.155, 0.108, 0.18, 6, 1, true), y: 0.11, z: 0.32, rx: Math.PI / 2, color: darkSteel },
+    { geo: new THREE.CylinderGeometry(0.122, 0.122, 0.064, 6, 1, true), y: 0.11, z: -0.10, rx: Math.PI / 2, color: satinGold },
+    { geo: new THREE.CylinderGeometry(0.122, 0.122, 0.064, 6, 1, true), y: 0.11, z: -0.52, rx: Math.PI / 2, color: satinGold },
+    { geo: new THREE.BoxGeometry(0.068, 0.068, 0.22), x: 0.128, y: 0.16, z: -0.22, color: cyanAccent },
+    { geo: new THREE.ConeGeometry(0.098, 0.26, 6), y: 0.11, z: -0.72, rx: -Math.PI / 2, color: crimsonTip },
   ]);
 
   return map;
@@ -1335,12 +898,12 @@ function createOverdriveRing(limeHex = 0xc6ff2e) {
   discMesh.renderOrder = 4;
   root.add(discMesh);
 
-  // Slender counter-rotating 3D tech arc accents (restrained opacity, zero washout)
+  // Slender counter-rotating 3D tech arc accents (restrained opacity, low-poly)
   const arcParts = [];
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2;
     arcParts.push({
-      geo: new THREE.TorusGeometry(0.96, 0.016, 6, 12, Math.PI * 0.22),
+      geo: new THREE.TorusGeometry(0.96, 0.016, 4, 8, Math.PI * 0.22),
       y: 0.05,
       rx: Math.PI / 2,
       rz: a,
@@ -1385,6 +948,10 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
   if (scene) {
     scene.add(group);
   }
+
+  const isMobile = detectMobilePerf();
+  const maxVisualUnits = isMobile ? MOBILE_MAX_VISUAL_UNITS : DESKTOP_MAX_VISUAL_UNITS;
+  const burstPoolSize = isMobile ? MOBILE_BURST_POOL : DESKTOP_BURST_POOL;
 
   const geoms = buildSoldierGeometries();
   const weaponGeoms = buildWeaponGeometries();
@@ -1437,20 +1004,18 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
     depthWrite: false,
   });
 
-  const shardMat = new THREE.MeshStandardMaterial({
-    color: 0x1e74e0,
+  const shardMat = new THREE.MeshLambertMaterial({
+    color: 0x2688f5,
     emissive: 0x1680c8,
-    emissiveIntensity: 0.45,
-    roughness: 0.32,
-    metalness: 0.25,
+    emissiveIntensity: 0.42,
   });
 
-  // Helper to build a non-culled InstancedMesh
+  // Helper to build a non-culled InstancedMesh (shadows disabled on mobile!)
   function makeInstanced(geometry, material, capacity, castShadow = false) {
     const mesh = new THREE.InstancedMesh(geometry, material, capacity);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
-    mesh.castShadow = castShadow;
+    mesh.castShadow = !isMobile && castShadow;
     mesh.receiveShadow = false;
     mesh.count = 0;
     mesh.visible = false;
@@ -1458,22 +1023,40 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
     return mesh;
   }
 
-  const shadowMesh = makeInstanced(geoms.shadowGeo, shadowMat, MAX_UNITS, false);
-  const bodyMesh = makeInstanced(geoms.bodyGeo, vertexMat, MAX_UNITS, true);
-  const trimMesh = makeInstanced(geoms.trimGeo, trimMat, MAX_UNITS, false);
-  const leftLegMesh = makeInstanced(geoms.legGeo, vertexMat, MAX_UNITS, false);
-  const rightLegMesh = makeInstanced(geoms.legGeo, vertexMat, MAX_UNITS, false);
-  const leftArmMesh = makeInstanced(geoms.leftArmGeo, vertexMat, MAX_UNITS, false);
-  const rightArmMesh = makeInstanced(geoms.rightArmGeo, vertexMat, MAX_UNITS, false);
-  const muzzleMesh = makeInstanced(geoms.muzzleGeo, muzzleMat, MAX_UNITS, false);
-  const burstMesh = makeInstanced(geoms.shardGeo, shardMat, BURST_POOL_SIZE, false);
+  const shadowMesh = makeInstanced(geoms.shadowGeo, shadowMat, maxVisualUnits, false);
+  const bodyMesh = makeInstanced(geoms.bodyGeo, vertexMat, maxVisualUnits, true);
+  const trimMesh = makeInstanced(geoms.trimGeo, trimMat, maxVisualUnits, false);
+  const leftLegMesh = makeInstanced(geoms.legGeo, vertexMat, maxVisualUnits, false);
+  const rightLegMesh = makeInstanced(geoms.legGeo, vertexMat, maxVisualUnits, false);
+  const leftArmMesh = makeInstanced(geoms.leftArmGeo, vertexMat, maxVisualUnits, false);
+  const rightArmMesh = makeInstanced(geoms.rightArmGeo, vertexMat, maxVisualUnits, false);
+  const muzzleMesh = makeInstanced(geoms.muzzleGeo, muzzleMat, maxVisualUnits, false);
+  const burstMesh = makeInstanced(geoms.shardGeo, shardMat, burstPoolSize, false);
+
+  // Shared flat dark contact-shadow disc under the crowd on mobile (when shadowMap is off)
+  const crowdShadowGeo = new THREE.CircleGeometry(1, 16);
+  crowdShadowGeo.rotateX(-Math.PI / 2);
+  const crowdShadowMat = new THREE.MeshBasicMaterial({
+    color: 0x050a14,
+    transparent: true,
+    opacity: 0.28,
+    depthWrite: false,
+  });
+  const crowdShadowMesh = new THREE.Mesh(crowdShadowGeo, crowdShadowMat);
+  crowdShadowMesh.name = 'squad-crowd-shadow';
+  crowdShadowMesh.frustumCulled = false;
+  crowdShadowMesh.castShadow = false;
+  crowdShadowMesh.receiveShadow = false;
+  crowdShadowMesh.renderOrder = 2;
+  crowdShadowMesh.visible = false;
+  group.add(crowdShadowMesh);
 
   // One InstancedMesh per weapon type; only active weapon is visible (1 draw call!)
   const weaponMeshes = {};
   for (let i = 0; i < WEAPON_IDS.length; i++) {
     const id = WEAPON_IDS[i];
     const mat = id === 'gold_minigun' ? goldWeaponMat : weaponMat;
-    weaponMeshes[id] = makeInstanced(weaponGeoms[id], mat, MAX_UNITS, false);
+    weaponMeshes[id] = makeInstanced(weaponGeoms[id], mat, maxVisualUnits, false);
   }
 
   // Floating pill count badge
@@ -1511,6 +1094,16 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
   const tankPosRef = { x: -2.2, y: 0, z: 0.25 };
   const dronePosRef = { x: 2.0, y: 2.35, z: -0.35 };
 
+  function disableMobileShadows(rootObj) {
+    if (!isMobile || !rootObj || typeof rootObj.traverse !== 'function') return;
+    rootObj.traverse((child) => {
+      if (child.isMesh || child.isInstancedMesh) {
+        child.castShadow = false;
+        child.receiveShadow = false;
+      }
+    });
+  }
+
   function ensureTankMesh() {
     if (tankBuilt) return;
     tankBuilt = true;
@@ -1527,6 +1120,7 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
     if (!tankMesh) {
       tankMesh = buildFallbackMiniTank();
     }
+    disableMobileShadows(tankMesh);
     tankHolder.add(tankMesh);
   }
 
@@ -1546,19 +1140,20 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
     if (!droneMesh) {
       droneMesh = buildFallbackBattleDrone();
     }
+    disableMobileShadows(droneMesh);
     droneHolder.add(droneMesh);
   }
 
   // -------------------------------------------------------------------------
   // Per-unit runtime state (pre-allocated — zero per-frame allocations)
   // -------------------------------------------------------------------------
-  const units = new Array(MAX_UNITS);
+  const units = new Array(maxVisualUnits);
   const unitPositionsPool = new Array(MAX_UNITS);
   const fireOriginsPool = new Array(MAX_UNITS);
   const unitPositionsView = [];
   const fireOriginsView = [];
 
-  for (let i = 0; i < MAX_UNITS; i++) {
+  for (let i = 0; i < maxVisualUnits; i++) {
     units[i] = {
       x: 0,
       z: 0,
@@ -1573,16 +1168,18 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
       muzzleTimer: 0,
       muzzleRoll: 0,
     };
+  }
+  for (let i = 0; i < MAX_UNITS; i++) {
     unitPositionsPool[i] = { x: 0, y: 0.86, z: 0 };
     fireOriginsPool[i] = { x: 0, y: 0.88, z: -0.45 };
   }
 
   // Blue burst particle pool (when losing soldiers)
-  const burstParticles = new Array(BURST_POOL_SIZE);
+  const burstParticles = new Array(burstPoolSize);
   let burstCursor = 0;
   let activeBurstCount = 0;
 
-  for (let i = 0; i < BURST_POOL_SIZE; i++) {
+  for (let i = 0; i < burstPoolSize; i++) {
     burstParticles[i] = {
       active: false,
       x: 0,
@@ -1602,9 +1199,10 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
   }
 
   function spawnBlueBurst(worldX, worldZ, count = 6) {
-    for (let k = 0; k < count; k++) {
+    const actualCount = isMobile ? Math.max(2, Math.round(count * 0.6)) : count;
+    for (let k = 0; k < actualCount; k++) {
       const p = burstParticles[burstCursor];
-      burstCursor = (burstCursor + 1) % BURST_POOL_SIZE;
+      burstCursor = (burstCursor + 1) % burstPoolSize;
 
       const angle = Math.random() * Math.PI * 2;
       const speed = 2.4 + Math.random() * 4.2;
@@ -1641,6 +1239,7 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
 
   // Internal state
   let currentCount = 0;
+  let visualCount = 0;
   let currentWeaponId = 'pistol';
   let runClock = 0;
   let overdriveClock = 0;
@@ -1651,6 +1250,7 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
   let crowdRadiusZ = 0;
   let currentBoundingRadius = 0;
   let unitScale = 1;
+  let visualScaleMult = 1;
   let badgePulse = 0; // positive = join pop, negative = loss shake
   let recoilCursor = 0;
   let staggerTimer = 0;
@@ -1658,25 +1258,38 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
 
   // -------------------------------------------------------------------------
   // Golden-angle spiral layout with strict [-4.3, +4.3] bridge clamping
+  // Visual meshes capped at maxVisualUnits (42 mobile / 72 desktop),
+  // while getUnitPositions() & getFireOrigins() preserve exact 1..120 DPS parity!
   // -------------------------------------------------------------------------
   function computeFormationTargets(snapImmediate = false) {
     const rawSquadX = Number.isFinite(state?.squadX) ? state.squadX : 0;
     const clampedInputX = THREE.MathUtils.clamp(rawSquadX, -BRIDGE_BOUND_X, BRIDGE_BOUND_X);
 
     if (currentCount <= 0) {
+      visualCount = 0;
       effectiveCenterX = clampedInputX;
       crowdRadiusX = 0;
       crowdRadiusZ = 0;
       currentBoundingRadius = 0;
+      visualScaleMult = 1;
       unitPositionsView.length = 0;
       fireOriginsView.length = 0;
       return;
     }
 
-    // Tighter spacing and slightly scaled-down soldiers as army swells toward 120
+    visualCount = Math.min(currentCount, maxVisualUnits);
+
+    // Tighter spacing as logical army swells toward 120; when exceeding maxVisualUnits,
+    // spread rendered units over the full footprint & boost scale up to 1.12x so crowd stays massive!
     const densityT = Math.min(1, Math.max(0, (currentCount - 6) / 114));
     const spacing = 0.56 - 0.205 * densityT;
-    unitScale = currentCount <= 20 ? 1.0 : 1.0 - 0.17 * Math.min(1, (currentCount - 20) / 100);
+    const baseScale = currentCount <= 20 ? 1.0 : 1.0 - 0.17 * Math.min(1, (currentCount - 20) / 100);
+    const overflowT =
+      currentCount > maxVisualUnits
+        ? Math.min(1, (currentCount - maxVisualUnits) / Math.max(1, MAX_UNITS - maxVisualUnits))
+        : 0;
+    visualScaleMult = 1.0 + overflowT * 0.12; // up to 1.12x when capped visually!
+    unitScale = baseScale * visualScaleMult;
 
     const aspectX = 0.88;
     const aspectZ = 1.08;
@@ -1701,17 +1314,19 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
     crowdRadiusZ = naturalRadiusZ;
 
     let maxDistSq = 0;
+    const spiralSpanRatio =
+      currentCount > visualCount && visualCount > 1 ? (currentCount - 1) / (visualCount - 1) : 1;
 
-    for (let i = 0; i < currentCount; i++) {
+    // 1) Update visually rendered soldiers (0 .. visualCount - 1) spanning full crowd footprint
+    for (let i = 0; i < visualCount; i++) {
       let localX = 0;
       let localZ = 0;
       if (i > 0) {
-        const r = spacing * Math.sqrt(i);
+        const mappedIdx = i * spiralSpanRatio;
+        const r = spacing * Math.sqrt(mappedIdx);
         const theta = i * GOLDEN_ANGLE;
         localX = Math.cos(theta) * r * aspectX * xCompress * edgeSquash;
-        localZ = Math.sin(theta) * r * aspectZ;
-        // Clamp Z softly so trailing soldiers stay comfortably ahead of camera
-        localZ = THREE.MathUtils.clamp(localZ, -3.9, 3.8);
+        localZ = THREE.MathUtils.clamp(Math.sin(theta) * r * aspectZ, -3.9, 3.8);
       }
 
       const tx = THREE.MathUtils.clamp(effectiveCenterX + localX, -BRIDGE_BOUND_X, BRIDGE_BOUND_X);
@@ -1746,9 +1361,33 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
       fireObj.z = u.z - 0.42 * unitScale;
     }
 
+    // 2) Populate remaining logical slots (visualCount .. currentCount - 1) so
+    //    getUnitPositions() & getFireOrigins() always reflect exact 1..120 squadCount & DPS!
+    for (let j = visualCount; j < currentCount; j++) {
+      const r = spacing * Math.sqrt(j);
+      const theta = j * GOLDEN_ANGLE;
+      const localX = Math.cos(theta) * r * aspectX * xCompress * edgeSquash;
+      const localZ = THREE.MathUtils.clamp(Math.sin(theta) * r * aspectZ, -3.9, 3.8);
+      const lx = THREE.MathUtils.clamp(effectiveCenterX + localX, -BRIDGE_BOUND_X, BRIDGE_BOUND_X);
+
+      const dx = lx - effectiveCenterX;
+      const distSq = dx * dx + localZ * localZ;
+      if (distSq > maxDistSq) maxDistSq = distSq;
+
+      const posObj = unitPositionsPool[j];
+      posObj.x = lx;
+      posObj.y = 0.86 * unitScale;
+      posObj.z = localZ;
+
+      const fireObj = fireOriginsPool[j];
+      fireObj.x = THREE.MathUtils.clamp(lx + 0.16 * unitScale, -BRIDGE_BOUND_X, BRIDGE_BOUND_X);
+      fireObj.y = 0.88 * unitScale;
+      fireObj.z = localZ - 0.42 * unitScale;
+    }
+
     currentBoundingRadius = currentCount === 1
       ? 0.48
-      : Math.min(3.85, Math.sqrt(maxDistSq) + 0.38 * unitScale);
+      : Math.min(3.85, Math.sqrt(maxDistSq) + 0.38 * baseScale);
 
     unitPositionsView.length = currentCount;
     fireOriginsView.length = currentCount;
@@ -1771,9 +1410,9 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
     for (let i = 0; i < WEAPON_IDS.length; i++) {
       const id = WEAPON_IDS[i];
       const mesh = weaponMeshes[id];
-      const isActive = id === currentWeaponId && currentCount > 0;
+      const isActive = id === currentWeaponId && visualCount > 0;
       mesh.visible = isActive;
-      mesh.count = isActive ? currentCount : 0;
+      mesh.count = isActive ? visualCount : 0;
     }
 
     const wColor =
@@ -1792,6 +1431,7 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
     const parsed = Number.isFinite(rawCount) ? Math.round(rawCount) : 0;
     const nextCount = Math.max(0, Math.min(MAX_UNITS, parsed));
     const prevCount = currentCount;
+    const prevVisualCount = visualCount;
 
     if (state) {
       state.squadCount = nextCount;
@@ -1806,15 +1446,26 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
       return currentCount;
     }
 
-    // Handle losses -> spawn vibrant blue burst shards at lost soldiers' positions!
-    if (nextCount < prevCount && !silent) {
+    // Handle losses -> spawn vibrant blue burst shards at outer/lost soldiers' positions!
+    if (nextCount < prevCount && !silent && prevVisualCount > 0) {
       const lostCount = prevCount - nextCount;
-      const burstEmitters = Math.min(lostCount, 14);
-      const step = Math.max(1, Math.floor(lostCount / burstEmitters));
-      const shardsPerUnit = lostCount > 8 ? 4 : 7;
+      const nextVisualPreview = Math.min(nextCount, maxVisualUnits);
+      const burstEmitters = Math.min(lostCount, isMobile ? 8 : 14);
+      const shardsPerUnit = lostCount > 8 ? 4 : 6;
 
-      for (let i = nextCount; i < prevCount; i += step) {
-        spawnBlueBurst(units[i].x, units[i].z, shardsPerUnit);
+      if (prevVisualCount > nextVisualPreview) {
+        const lostVisual = prevVisualCount - nextVisualPreview;
+        const step = Math.max(1, Math.floor(lostVisual / Math.max(1, burstEmitters)));
+        for (let i = nextVisualPreview; i < prevVisualCount; i += step) {
+          spawnBlueBurst(units[i].x, units[i].z, shardsPerUnit);
+        }
+      } else {
+        // Above visual cap (e.g. 90 -> 75): burst shards off the outer rim of the crowd!
+        const emitters = Math.min(burstEmitters, prevVisualCount);
+        for (let k = 0; k < emitters; k++) {
+          const idx = Math.max(0, prevVisualCount - 1 - k);
+          spawnBlueBurst(units[idx].x, units[idx].z, shardsPerUnit);
+        }
       }
       badgePulse = -1.0;
       staggerTimer = 0.16;
@@ -1823,29 +1474,39 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
     currentCount = nextCount;
     computeFormationTargets(snap);
 
-    // Handle joins -> elastic pop-in bounce wave on newly arrived soldiers!
-    if (nextCount > prevCount && !silent) {
+    // Handle joins -> elastic pop-in bounce wave on newly arrived / outer soldiers!
+    if (nextCount > prevCount && !silent && visualCount > 0) {
       const added = nextCount - prevCount;
-      const maxWaveDelay = Math.min(0.14, added * 0.006);
-      for (let i = prevCount; i < nextCount; i++) {
-        const u = units[i];
-        const frac = added > 1 ? (i - prevCount) / (added - 1) : 0;
-        // Start slightly nearer the squad center so they pop outward dynamically
-        u.x = THREE.MathUtils.clamp(
-          THREE.MathUtils.lerp(effectiveCenterX, u.targetX, 0.45),
-          -BRIDGE_BOUND_X,
-          BRIDGE_BOUND_X
-        );
-        u.z = u.targetZ * 0.45;
-        u.popTimer = 1.0;
-        u.popDelay = frac * maxWaveDelay;
-        u.recoil = 0;
-        u.muzzleTimer = 0;
-        u.bank = 0;
+      if (visualCount > prevVisualCount) {
+        const addedVis = visualCount - prevVisualCount;
+        const maxWaveDelay = Math.min(0.14, addedVis * 0.008);
+        for (let i = prevVisualCount; i < visualCount; i++) {
+          const u = units[i];
+          const frac = addedVis > 1 ? (i - prevVisualCount) / (addedVis - 1) : 0;
+          u.x = THREE.MathUtils.clamp(
+            THREE.MathUtils.lerp(effectiveCenterX, u.targetX, 0.45),
+            -BRIDGE_BOUND_X,
+            BRIDGE_BOUND_X
+          );
+          u.z = u.targetZ * 0.45;
+          u.popTimer = 1.0;
+          u.popDelay = frac * maxWaveDelay;
+          u.recoil = 0;
+          u.muzzleTimer = 0;
+          u.bank = 0;
+        }
+      } else {
+        // Already at visual cap -> pulse outer ranks so +N / x2 still feels super juicy!
+        const pulseCount = Math.min(visualCount, Math.max(6, Math.min(14, added)));
+        for (let k = 0; k < pulseCount; k++) {
+          const u = units[visualCount - 1 - k];
+          u.popTimer = Math.max(u.popTimer, 0.62);
+          u.popDelay = k * 0.007;
+        }
       }
       badgePulse = added >= 8 ? 1.35 : 1.0;
     } else if (snap) {
-      for (let i = 0; i < currentCount; i++) {
+      for (let i = 0; i < visualCount; i++) {
         units[i].popTimer = 0;
         units[i].popDelay = 0;
         units[i].recoil = 0;
@@ -1854,23 +1515,24 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
       }
     }
 
-    // Update InstancedMesh counts & visibility
-    const hasUnits = currentCount > 0;
-    shadowMesh.count = currentCount;
-    shadowMesh.visible = hasUnits;
-    bodyMesh.count = currentCount;
+    // Update InstancedMesh counts & visibility (strictly capped at visualCount!)
+    const hasUnits = visualCount > 0;
+    shadowMesh.count = isMobile ? 0 : visualCount;
+    shadowMesh.visible = !isMobile && hasUnits;
+    crowdShadowMesh.visible = isMobile && hasUnits;
+    bodyMesh.count = visualCount;
     bodyMesh.visible = hasUnits;
-    trimMesh.count = currentCount;
+    trimMesh.count = visualCount;
     trimMesh.visible = hasUnits;
-    leftLegMesh.count = currentCount;
+    leftLegMesh.count = visualCount;
     leftLegMesh.visible = hasUnits;
-    rightLegMesh.count = currentCount;
+    rightLegMesh.count = visualCount;
     rightLegMesh.visible = hasUnits;
-    leftArmMesh.count = currentCount;
+    leftArmMesh.count = visualCount;
     leftArmMesh.visible = hasUnits;
-    rightArmMesh.count = currentCount;
+    rightArmMesh.count = visualCount;
     rightArmMesh.visible = hasUnits;
-    muzzleMesh.count = currentCount;
+    muzzleMesh.count = visualCount;
     muzzleMesh.visible = hasUnits;
 
     syncActiveWeapon();
@@ -1936,22 +1598,22 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
     const recoilStrength = Math.min(1.28, 0.55 + baseRecoil * 3.1) * (isOverdrive ? 1.12 : 1.0);
     fireGlowTimer = 0.08;
 
-    // Bolder weapon recoil kick across active soldiers with organic stagger
-    for (let i = 0; i < currentCount; i++) {
+    // Bolder weapon recoil kick across rendered soldiers with organic stagger
+    for (let i = 0; i < visualCount; i++) {
       const u = units[i];
       u.recoil = Math.max(u.recoil, recoilStrength * (0.76 + Math.random() * 0.36));
     }
 
     // Light up a compact rotating wave of warm amber muzzle flashes (capped so 60+ units stay crystal clear)
-    const flashCap = isOverdrive ? 18 : 14;
-    const flashCount = currentCount <= 12 ? currentCount : Math.min(flashCap, Math.ceil(currentCount * 0.22));
+    const flashCap = isMobile ? (isOverdrive ? 12 : 9) : (isOverdrive ? 18 : 14);
+    const flashCount = visualCount <= 10 ? visualCount : Math.min(flashCap, Math.ceil(visualCount * 0.25));
     for (let k = 0; k < flashCount; k++) {
-      const idx = (recoilCursor + k) % currentCount;
+      const idx = (recoilCursor + k) % visualCount;
       const u = units[idx];
       u.muzzleTimer = MUZZLE_DURATION;
       u.muzzleRoll = Math.random() * Math.PI * 2;
     }
-    recoilCursor = (recoilCursor + flashCount) % Math.max(1, currentCount);
+    recoilCursor = (recoilCursor + flashCount) % Math.max(1, visualCount);
 
     // Subtle tank recoil rhythm if tank is active and no separate tank shoot events fire
     if (tankActive && Math.random() < 0.25) {
@@ -1961,10 +1623,10 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
 
   function onWeaponPickup() {
     syncActiveWeapon();
-    // Celebratory mini-hop wave across squad so new weapon pickup feels awesome
-    for (let i = 0; i < currentCount; i++) {
+    // Celebratory mini-hop wave across rendered squad so new weapon pickup feels awesome
+    for (let i = 0; i < visualCount; i++) {
       units[i].popTimer = Math.max(units[i].popTimer, 0.55);
-      units[i].popDelay = Math.min(0.08, i * 0.002);
+      units[i].popDelay = Math.min(0.08, i * 0.0025);
     }
     badgePulse = Math.max(badgePulse, 0.85);
   }
@@ -2107,7 +1769,7 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
     let anyActive = false;
     let writeIdx = 0;
 
-    for (let i = 0; i < BURST_POOL_SIZE; i++) {
+    for (let i = 0; i < burstPoolSize; i++) {
       const p = burstParticles[i];
       if (!p.active) continue;
 
@@ -2184,6 +1846,7 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
     if (currentCount <= 0) {
       updateCompanions(dt, false);
       badge.sprite.visible = false;
+      crowdShadowMesh.visible = false;
       overdriveAlpha = 0;
       overdriveRing.root.visible = false;
       return;
@@ -2262,7 +1925,7 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
 
     let maxDistSq = 0;
 
-    for (let i = 0; i < currentCount; i++) {
+    for (let i = 0; i < visualCount; i++) {
       const u = units[i];
 
       // Smooth organic crowd wave following (inner units snappy, outer units softly elastic)
@@ -2346,13 +2009,15 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
       const dSq = dx * dx + wz * wz;
       if (dSq > maxDistSq) maxDistSq = dSq;
 
-      // 1) Ground contact shadow disc
-      const shadowScale = s * Math.max(0.5, 1 - (wy + runBob) * 0.45);
-      dummyPos.set(wx, 0.022, wz);
-      dummyQuat.identity();
-      dummyScale.set(shadowScale, 1, shadowScale);
-      dummyMatrix.compose(dummyPos, dummyQuat, dummyScale);
-      shadowMesh.setMatrixAt(i, dummyMatrix);
+      // 1) Ground contact shadow disc (desktop only; mobile uses single shared crowd shadow disc)
+      if (!isMobile) {
+        const shadowScale = s * Math.max(0.5, 1 - (wy + runBob) * 0.45);
+        dummyPos.set(wx, 0.022, wz);
+        dummyQuat.identity();
+        dummyScale.set(shadowScale, 1, shadowScale);
+        dummyMatrix.compose(dummyPos, dummyQuat, dummyScale);
+        shadowMesh.setMatrixAt(i, dummyMatrix);
+      }
 
       // 2) Left & right animated running legs (pivoted at hip y = 0.456 * s)
       const hipY = wy + (0.456 + runBob) * s;
@@ -2422,7 +2087,17 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
 
     currentBoundingRadius = currentCount === 1
       ? 0.48
-      : Math.min(3.85, Math.sqrt(maxDistSq) + 0.38 * unitScale);
+      : Math.min(3.85, Math.sqrt(maxDistSq) + 0.38 * (unitScale / visualScaleMult));
+
+    // Update shared flat dark contact-shadow disc on mobile (grounds entire crowd at 16 tris!)
+    if (isMobile) {
+      crowdShadowMesh.visible = true;
+      const roomToEdge = Math.max(0.55, 4.65 - Math.abs(effectiveCenterX));
+      const shadowRadX = currentCount === 1 ? 0.52 : Math.min(roomToEdge, Math.max(0.75, crowdRadiusX + 0.55));
+      const shadowRadZ = currentCount === 1 ? 0.52 : Math.max(0.75, crowdRadiusZ + 0.55);
+      crowdShadowMesh.position.set(effectiveCenterX, 0.018, 0);
+      crowdShadowMesh.scale.set(shadowRadX, 1, shadowRadZ);
+    }
 
     // Update sleek thin crisp #C6FF2E acid-lime Overdrive tech ring under squad (opacity <= 0.42)
     const wantRing = isOverdrive && isPlaying;
@@ -2468,7 +2143,9 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
     }
 
     // Upload updated instance transforms
-    shadowMesh.instanceMatrix.needsUpdate = true;
+    if (!isMobile) {
+      shadowMesh.instanceMatrix.needsUpdate = true;
+    }
     bodyMesh.instanceMatrix.needsUpdate = true;
     trimMesh.instanceMatrix.needsUpdate = true;
     leftLegMesh.instanceMatrix.needsUpdate = true;
@@ -2518,12 +2195,13 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
     fireGlowTimer = 0;
 
     // Clear active burst shards
-    for (let i = 0; i < BURST_POOL_SIZE; i++) {
+    for (let i = 0; i < burstPoolSize; i++) {
       burstParticles[i].active = false;
     }
     activeBurstCount = 0;
     burstMesh.count = 0;
     burstMesh.visible = false;
+    crowdShadowMesh.visible = false;
 
     // Hide companions until state enables them again
     tankActive = false;
@@ -2575,6 +2253,8 @@ export function createSquad({ scene, state, events, config, weapons } = {}) {
       weaponMat.dispose();
       goldWeaponMat.dispose();
       shadowMat.dispose();
+      crowdShadowGeo.dispose();
+      crowdShadowMat.dispose();
       muzzleMat.dispose();
       shardMat.dispose();
       badge.texture?.dispose?.();

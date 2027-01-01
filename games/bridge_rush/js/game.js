@@ -980,6 +980,9 @@ export function initGame(options = {}) {
     if (rawSec > 0.0005 && rawSec < 1.0) {
       const instFps = 1 / rawSec;
       smoothedFps = smoothedFps * 0.9 + instFps * 0.1;
+      if (typeof sceneCtrl.updatePerformance === 'function') {
+        sceneCtrl.updatePerformance(smoothedFps, rawSec);
+      }
     }
 
     stepSimulation(Math.min(rawSec, MAX_FRAME_DT));
@@ -1128,6 +1131,16 @@ export function initGame(options = {}) {
 
   function getStats() {
     const activeBoss = boss.getActive();
+    const renderInfo = renderer?.info?.render;
+    const pixelRatio =
+      typeof renderer?.getPixelRatio === 'function'
+        ? Number(renderer.getPixelRatio().toFixed(2))
+        : 1;
+    const perfTier =
+      sceneCtrl.perfTier ||
+      (hasWindow && window.__BR_PERF__?.tier) ||
+      (sceneCtrl.isMobile ? 'mobile' : 'desktop');
+
     return {
       phase: state.phase,
       mode: state.mode,
@@ -1165,6 +1178,10 @@ export function initGame(options = {}) {
       activeBarrels: barrels.getActive().length,
       activeEnemies: enemies.getActive().length,
       fps: Math.round(smoothedFps),
+      calls: Number.isFinite(renderInfo?.calls) ? renderInfo.calls : 0,
+      triangles: Number.isFinite(renderInfo?.triangles) ? renderInfo.triangles : 0,
+      pixelRatio,
+      perfTier,
       frameCount,
       isTelegram: Boolean(telegram.isTelegram),
       isFromHub,

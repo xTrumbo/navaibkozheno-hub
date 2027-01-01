@@ -10,8 +10,8 @@
   --bg-black-deep: #060608;
   --bg-surface: #14151A;
   --bg-surface-elevated: #1B1D24;
-  --bg-glass: rgba(10, 10, 13, 0.84);
-  --bg-glass-strong: rgba(16, 17, 22, 0.94);
+  --bg-glass: rgba(12, 14, 20, 0.91);
+  --bg-glass-strong: rgba(12, 14, 20, 0.94);
 
   --border-subtle: #242630;
   --border-bright: #343846;
@@ -83,7 +83,9 @@ body {
 }
 
 /* ==================== DESKTOP AMBIENT BACKDROP ==================== */
+/* Hidden on mobile phones where .app-frame is edge-to-edge fullscreen (0 offscreen GPU work) */
 .ambient-bg {
+  display: none;
   position: fixed;
   inset: 0;
   overflow: hidden;
@@ -105,26 +107,36 @@ body {
 .ambient-glow {
   position: absolute;
   border-radius: 50%;
-  filter: blur(110px);
-  opacity: 0.16;
+  pointer-events: none;
 }
 
 .ambient-glow--lime {
-  width: 520px;
-  height: 520px;
-  top: -150px;
+  width: 740px;
+  height: 740px;
+  top: -260px;
   left: 50%;
   transform: translateX(-50%);
-  background: radial-gradient(circle, var(--lime), transparent 70%);
+  background: radial-gradient(
+    circle,
+    rgba(198, 255, 46, 0.16) 0%,
+    rgba(198, 255, 46, 0.07) 36%,
+    rgba(198, 255, 46, 0.015) 58%,
+    transparent 74%
+  );
 }
 
 .ambient-glow--blue {
-  width: 420px;
-  height: 420px;
-  bottom: -160px;
-  right: 10%;
-  background: radial-gradient(circle, var(--blue-squad), transparent 70%);
-  opacity: 0.11;
+  width: 620px;
+  height: 620px;
+  bottom: -240px;
+  right: 4%;
+  background: radial-gradient(
+    circle,
+    rgba(18, 216, 255, 0.12) 0%,
+    rgba(18, 216, 255, 0.05) 38%,
+    rgba(18, 216, 255, 0.01) 60%,
+    transparent 75%
+  );
 }
 
 /* ==================== RESPONSIVE 9:16 STAGE FRAME ==================== */
@@ -144,6 +156,10 @@ body {
 
 /* Wide desktop / tablet: centered sleek 9:16 mobile frame */
 @media (min-width: 561px) and (min-aspect-ratio: 3/4) {
+  .ambient-bg {
+    display: block;
+  }
+
   .app-frame {
     height: min(93dvh, 900px);
     width: min(calc(100vw - 32px), calc(min(93dvh, 900px) * 9 / 16));
@@ -416,13 +432,11 @@ body {
 .hud-progress-card {
   flex: 1;
   min-width: 0;
-  background: var(--bg-glass);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid var(--border-subtle);
+  background: rgba(12, 14, 20, 0.91);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 13px;
   padding: 7px 11px 8px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.44);
 }
 
 .hud-progress-head {
@@ -478,10 +492,8 @@ body {
   top: 0;
   right: 0;
   bottom: 0;
-  width: 8px;
-  background: #FFFFFF;
-  opacity: 0.7;
-  filter: blur(2px);
+  width: 10px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.85));
   border-radius: 999px;
 }
 
@@ -496,16 +508,14 @@ body {
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-glass);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(12, 14, 20, 0.91);
   color: var(--white);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.42);
   transition: transform 110ms ease, border-color 150ms ease, background 150ms ease;
 }
 
@@ -557,11 +567,9 @@ body {
   gap: 6px;
   padding: 6px 10px;
   border-radius: 11px;
-  background: var(--bg-glass);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid var(--border-subtle);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.36);
+  background: rgba(12, 14, 20, 0.91);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
@@ -578,7 +586,6 @@ body {
 
 .hud-pill--squad .hud-pill-icon {
   color: var(--blue-squad);
-  filter: drop-shadow(0 0 6px rgba(18, 216, 255, 0.65));
 }
 
 .hud-pill--coins {
@@ -587,20 +594,18 @@ body {
 
 .hud-pill--coins .hud-pill-icon {
   color: var(--gold);
-  filter: drop-shadow(0 0 6px rgba(255, 184, 43, 0.6));
 }
 
 .hud-pill--weapon {
   margin-left: auto;
   max-width: 52%;
   border-color: rgba(198, 255, 46, 0.45);
-  background: rgba(14, 16, 18, 0.88);
+  background: rgba(12, 14, 20, 0.92);
   transform-origin: right center;
 }
 
 .hud-pill--weapon .hud-pill-icon {
   color: var(--lime);
-  filter: drop-shadow(0 0 6px rgba(198, 255, 46, 0.6));
 }
 
 .hud-stat-val {
@@ -666,11 +671,9 @@ body {
   max-width: 176px;
   padding: 5px 10px 6px;
   border-radius: 10px;
-  background: rgba(10, 10, 13, 0.88);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(12, 14, 20, 0.92);
   border: 1.5px solid var(--drive-accent);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45), 0 0 14px rgba(198, 255, 46, 0.28);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.48), 0 0 12px rgba(198, 255, 46, 0.24);
   pointer-events: none;
   transform-origin: right center;
   animation: drivePillIn 240ms cubic-bezier(0.2, 1.35, 0.3, 1);
@@ -689,7 +692,6 @@ body {
   height: 13px;
   color: var(--drive-accent);
   flex-shrink: 0;
-  filter: drop-shadow(0 0 6px var(--drive-accent));
 }
 
 .hud-drive-label {
@@ -777,7 +779,6 @@ body {
   height: 17px;
   color: var(--crimson);
   display: inline-flex;
-  filter: drop-shadow(0 0 6px rgba(255, 43, 85, 0.75));
 }
 
 .hud-boss-name {
@@ -826,9 +827,7 @@ body {
   max-width: calc(100% - 28px);
   padding: 9px 18px;
   border-radius: 13px;
-  background: rgba(10, 10, 13, 0.92);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(12, 14, 20, 0.94);
   border: 2px solid var(--banner-accent);
   color: var(--white);
   font-size: clamp(15px, 4.4vw, 17px);
@@ -839,10 +838,10 @@ body {
   text-align: center;
   text-wrap: balance;
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
-  box-shadow: 0 0 24px rgba(198, 255, 46, 0.38), 0 10px 28px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 0 20px rgba(198, 255, 46, 0.34), 0 10px 26px rgba(0, 0, 0, 0.62);
   box-shadow:
-    0 0 26px color-mix(in srgb, var(--banner-accent) 44%, transparent),
-    0 10px 28px rgba(0, 0, 0, 0.6);
+    0 0 22px color-mix(in srgb, var(--banner-accent) 42%, transparent),
+    0 10px 26px rgba(0, 0, 0, 0.62);
   animation: bannerPopIn 300ms cubic-bezier(0.2, 1.35, 0.3, 1);
   z-index: 25;
 }
@@ -871,11 +870,9 @@ body {
   gap: 6px;
   padding: 10px 20px 11px;
   border-radius: 16px;
-  background: rgba(10, 10, 13, 0.86);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(12, 14, 20, 0.92);
   border: 1.5px solid rgba(198, 255, 46, 0.55);
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.5), 0 0 18px rgba(198, 255, 46, 0.2);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.54), 0 0 16px rgba(198, 255, 46, 0.18);
 }
 
 .tutorial-track {
@@ -903,7 +900,6 @@ body {
   width: 24px;
   height: 24px;
   color: var(--lime);
-  filter: drop-shadow(0 0 8px rgba(198, 255, 46, 0.7));
   animation: fingerSlide 1.5s ease-in-out infinite;
 }
 
@@ -934,9 +930,7 @@ body {
     calc(16px + var(--safe-left));
   background:
     radial-gradient(circle at 50% 24%, rgba(198, 255, 46, 0.1) 0%, transparent 48%),
-    linear-gradient(180deg, rgba(10, 10, 13, 0.92) 0%, rgba(10, 10, 13, 0.62) 45%, rgba(10, 10, 13, 0.95) 84%, rgba(6, 6, 8, 0.98) 100%);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+    linear-gradient(180deg, rgba(10, 10, 13, 0.94) 0%, rgba(10, 10, 13, 0.74) 45%, rgba(10, 10, 13, 0.96) 84%, rgba(6, 6, 8, 0.98) 100%);
 }
 
 .menu-topbar {
@@ -1454,9 +1448,7 @@ body {
     calc(14px + var(--safe-right))
     calc(18px + var(--inset-bottom))
     calc(14px + var(--safe-left));
-  background: rgba(6, 6, 8, 0.82);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: rgba(6, 6, 8, 0.88);
   z-index: 40;
   animation: fadeIn 160ms ease;
 }

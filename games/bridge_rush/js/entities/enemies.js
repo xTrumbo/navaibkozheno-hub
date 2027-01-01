@@ -1,21 +1,36 @@
 // Bridge Rush — Sculpted High-Performance Instanced Armored Raider Enemies
 // 4 bespoke multi-part vertex-colored 3D classes (runner, fast, heavy, bomber)
-// Capacity: 240 live + 96 tumbling ragdolls (0.28s) at 60fps on mobile.
+// Optimized low-poly silhouettes (<= 380 tris/enemy) for locked 60fps on mobile Telegram WebView.
 
 import * as THREE from '../../vendor/three.module.min.js';
 
 const MAX_ENEMIES = 240;
-const MAX_RAGDOLLS = 96;
-const MAX_RENDER_INSTANCES = MAX_ENEMIES + MAX_RAGDOLLS;
-const MAX_RUNNERS = MAX_RENDER_INSTANCES;
+const DESKTOP_MAX_RAGDOLLS = 96;
+const MOBILE_MAX_RAGDOLLS = 28;
 const MAX_FAST = 140;
 const MAX_HEAVIES = 64;
-const MAX_RENDER_HEAVIES = MAX_HEAVIES + 24;
 const MAX_BOMBERS = 80;
-const MAX_RENDER_BOMBERS = MAX_BOMBERS + 24;
 const MAX_BLASTS = 14;
 const RAGDOLL_DURATION = 0.28;
 const RAGDOLL_GRAVITY = 28.0;
+
+function detectMobilePerf() {
+  if (typeof window === 'undefined') return false;
+  if (window.__BR_PERF__ && typeof window.__BR_PERF__.isMobile === 'boolean') {
+    return window.__BR_PERF__.isMobile;
+  }
+  try {
+    const q = new URLSearchParams(window.location?.search || '').get('quality');
+    if (q === 'mobile') return true;
+    if (q === 'desktop') return false;
+  } catch (_) {}
+  const tgPlat = window.Telegram?.WebApp?.platform;
+  if (tgPlat === 'android' || tgPlat === 'ios') return true;
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return true;
+  const touch = typeof navigator !== 'undefined' ? navigator.maxTouchPoints || 0 : 0;
+  return touch > 0 && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 900;
+}
 
 const DEFAULT_BRIDGE = {
   width: 10,
@@ -329,17 +344,13 @@ function mergeColoredGeometries(parts) {
 }
 
 function buildFastArmGeometry(sideSign) {
-  // Lean scout-assassin arm with swept metallic forearm blade!
+  // Lean scout-assassin arm with swept metallic forearm blade (40 tris)
   const bladeX = sideSign * 0.065;
   return mergeColoredGeometries([
-    { geom: new THREE.SphereGeometry(0.082, 7, 6), color: PAL.gunmetal, ty: -0.02 },
-    { geom: new THREE.CylinderGeometry(0.072, 0.058, 0.22, 6), color: PAL.gunmetal, ty: -0.13 },
-    { geom: new THREE.CylinderGeometry(0.065, 0.065, 0.055, 6), color: PAL.gunmetalLight, ty: -0.23, tz: -0.01 },
-    { geom: new THREE.CylinderGeometry(0.066, 0.078, 0.20, 6), color: PAL.scoutRust, ty: -0.33, tz: 0.01 },
-    { geom: new THREE.BoxGeometry(0.11, 0.05, 0.13), color: PAL.gunmetalLight, ty: -0.41, tz: 0.015 },
-    { geom: new THREE.DodecahedronGeometry(0.072, 0), color: PAL.cautionDark, ty: -0.46, tz: 0.02 },
+    { geom: new THREE.CylinderGeometry(0.072, 0.058, 0.24, 5, 1, true), color: PAL.gunmetal, ty: -0.12 },
+    { geom: new THREE.CylinderGeometry(0.066, 0.078, 0.21, 5, 1, true), color: PAL.scoutRust, ty: -0.33, tz: 0.01 },
+    { geom: new THREE.BoxGeometry(0.11, 0.10, 0.12), color: PAL.cautionDark, ty: -0.44, tz: 0.018 },
     // Swept metallic forearm assassin blade mounted along outer forearm
-    { geom: new THREE.BoxGeometry(0.05, 0.16, 0.09), color: PAL.gunmetalLight, tx: bladeX * 0.7, ty: -0.33, tz: -0.02 },
     {
       geom: new THREE.ConeGeometry(0.062, 0.50, 4),
       color: PAL.steelBright,
@@ -349,281 +360,150 @@ function buildFastArmGeometry(sideSign) {
       rx: Math.PI + 0.16,
       tx: bladeX,
       ty: -0.44,
-      tz: -0.06,
-    },
-    {
-      geom: new THREE.BoxGeometry(0.022, 0.28, 0.045),
-      color: PAL.scoutTrim,
-      rx: 0.16,
-      tx: bladeX,
-      ty: -0.35,
-      tz: -0.02,
+      tz: -0.055,
     },
   ]);
 }
 
 function buildEnemyGeometries() {
-  // 1) Shared tapered combat legs + knee pads + greaves + steel-toed boots (hip y=0 -> -0.56)
+  // 1) Shared tapered combat legs + knee pads + greaves + combat boots (40 tris/leg -> 80 tris pair)
   const legGeom = mergeColoredGeometries([
-    { geom: new THREE.CylinderGeometry(0.112, 0.086, 0.26, 7), color: PAL.gunmetal, ty: -0.13 },
-    { geom: new THREE.BoxGeometry(0.14, 0.16, 0.06), color: PAL.crimsonDark, ty: -0.13, tz: 0.075 },
-    { geom: new THREE.CylinderGeometry(0.082, 0.072, 0.07, 6), color: PAL.steel, rx: Math.PI / 2, ty: -0.255, tz: 0.085 },
-    { geom: new THREE.CylinderGeometry(0.092, 0.074, 0.22, 7), color: PAL.crimsonMain, ty: -0.37, tz: 0.008 },
-    { geom: new THREE.BoxGeometry(0.068, 0.19, 0.048), color: PAL.crimsonHigh, ty: -0.365, tz: 0.085 },
-    { geom: new THREE.BoxGeometry(0.175, 0.105, 0.23), color: PAL.gunmetal, ty: -0.495, tz: 0.04 },
-    { geom: new THREE.CylinderGeometry(0.058, 0.09, 0.09, 6), color: PAL.gunmetalLight, rx: Math.PI / 2, ty: -0.505, tz: 0.145 },
-    { geom: new THREE.BoxGeometry(0.19, 0.042, 0.28), color: PAL.cautionDark, ty: -0.54, tz: 0.052 },
+    { geom: new THREE.CylinderGeometry(0.112, 0.086, 0.27, 5, 1, true), color: PAL.gunmetal, ty: -0.135 },
+    { geom: new THREE.CylinderGeometry(0.092, 0.074, 0.24, 5, 1, true), color: PAL.crimsonMain, ty: -0.365, tz: 0.008 },
+    { geom: new THREE.ConeGeometry(0.074, 0.095, 4), color: PAL.steel, rx: Math.PI / 2, ty: -0.255, tz: 0.095 },
+    { geom: new THREE.BoxGeometry(0.18, 0.12, 0.26), color: PAL.gunmetal, ty: -0.50, tz: 0.045 },
   ]);
 
-  // 2) Sculpted armored raider arm + gauntlet (runner, heavy, bomber)
+  // 2) Sculpted armored raider arm + gauntlet (32 tris/arm -> 64 tris pair)
   const raiderArmGeom = mergeColoredGeometries([
-    { geom: new THREE.SphereGeometry(0.095, 7, 6), color: PAL.gunmetal, ty: -0.02 },
-    { geom: new THREE.CylinderGeometry(0.082, 0.07, 0.20, 7), color: PAL.gunmetal, ty: -0.125 },
-    { geom: new THREE.CylinderGeometry(0.076, 0.076, 0.06, 6), color: PAL.gunmetalLight, ty: -0.225, tz: -0.015 },
-    { geom: new THREE.CylinderGeometry(0.084, 0.096, 0.19, 7), color: PAL.crimsonMain, ty: -0.33, tz: 0.01 },
-    { geom: new THREE.BoxGeometry(0.155, 0.058, 0.165), color: PAL.steel, ty: -0.405, tz: 0.02 },
-    { geom: new THREE.DodecahedronGeometry(0.084, 0), color: PAL.cautionDark, ty: -0.455, tz: 0.02 },
+    { geom: new THREE.CylinderGeometry(0.084, 0.072, 0.23, 5, 1, true), color: PAL.gunmetal, ty: -0.115 },
+    { geom: new THREE.CylinderGeometry(0.082, 0.096, 0.20, 5, 1, true), color: PAL.crimsonMain, ty: -0.32, tz: 0.01 },
+    { geom: new THREE.BoxGeometry(0.15, 0.13, 0.16), color: PAL.gunmetalLight, ty: -0.43, tz: 0.02 },
   ]);
 
-  // 3) Fast scout-assassin forearm-blade arms (mirrored left/right)
+  // 3) Fast scout-assassin forearm-blade arms (mirrored left/right, 40 tris/arm -> 80 tris pair)
   const fastLeftArmGeom = buildFastArmGeometry(-1);
   const fastRightArmGeom = buildFastArmGeometry(1);
 
-  // 4) RUNNER: Sculpted armored chest rib-plates + spiked pauldrons + tactical belt
+  // 4) RUNNER: Sculpted armored chest rib-plates + spiked pauldrons + tactical belt (92 tris)
   const runnerTorsoGeom = mergeColoredGeometries([
-    // Tapered dark charcoal undersuit
-    { geom: new THREE.CylinderGeometry(0.24, 0.19, 0.56, 7), color: PAL.gunmetal, ty: 0.29 },
-    // 3 tiered angled crimson chest rib-plates
-    { geom: new THREE.BoxGeometry(0.46, 0.14, 0.11), color: PAL.crimsonHigh, rx: 0.18, ty: 0.45, tz: 0.145 },
-    { geom: new THREE.BoxGeometry(0.40, 0.11, 0.11), color: PAL.crimsonMain, rx: 0.14, ty: 0.335, tz: 0.155 },
-    { geom: new THREE.BoxGeometry(0.34, 0.095, 0.10), color: PAL.crimsonDark, rx: 0.10, ty: 0.23, tz: 0.145 },
-    // Steel center sternum bar + collar
-    { geom: new THREE.BoxGeometry(0.085, 0.31, 0.065), color: PAL.steel, rx: 0.13, ty: 0.35, tz: 0.19 },
-    { geom: new THREE.CylinderGeometry(0.165, 0.21, 0.09, 8), color: PAL.gunmetalLight, ty: 0.56 },
-    // Back armor plate + steel spine ridge
-    { geom: new THREE.BoxGeometry(0.34, 0.34, 0.11), color: PAL.crimsonDark, ty: 0.35, tz: -0.15 },
-    { geom: new THREE.BoxGeometry(0.09, 0.36, 0.08), color: PAL.steel, ty: 0.35, tz: -0.185 },
+    { geom: new THREE.CylinderGeometry(0.24, 0.19, 0.56, 6, 1, true), color: PAL.gunmetal, ty: 0.29 },
+    { geom: new THREE.BoxGeometry(0.46, 0.15, 0.11), color: PAL.crimsonHigh, rx: 0.18, ty: 0.445, tz: 0.145 },
+    { geom: new THREE.BoxGeometry(0.38, 0.13, 0.11), color: PAL.crimsonMain, rx: 0.12, ty: 0.30, tz: 0.15 },
+    { geom: new THREE.BoxGeometry(0.34, 0.36, 0.11), color: PAL.crimsonDark, ty: 0.35, tz: -0.15 },
     // Angled spiked shoulder pauldrons (L & R)
-    { geom: new THREE.CylinderGeometry(0.125, 0.155, 0.19, 6), color: PAL.crimsonMain, rz: 0.38, tx: -0.315, ty: 0.49 },
-    { geom: new THREE.CylinderGeometry(0.125, 0.155, 0.19, 6), color: PAL.crimsonMain, rz: -0.38, tx: 0.315, ty: 0.49 },
-    { geom: new THREE.BoxGeometry(0.18, 0.055, 0.25), color: PAL.gunmetalLight, rz: 0.38, tx: -0.32, ty: 0.41 },
-    { geom: new THREE.BoxGeometry(0.18, 0.055, 0.25), color: PAL.gunmetalLight, rz: -0.38, tx: 0.32, ty: 0.41 },
-    { geom: new THREE.ConeGeometry(0.042, 0.15, 5), color: PAL.steel, rz: 0.45, tx: -0.36, ty: 0.60 },
-    { geom: new THREE.ConeGeometry(0.042, 0.15, 5), color: PAL.steel, rz: -0.45, tx: 0.36, ty: 0.60 },
-    // Tactical waist belt + buckle + side hip plates
-    { geom: new THREE.CylinderGeometry(0.225, 0.22, 0.11, 8), color: PAL.cautionDark, ty: 0.05 },
-    { geom: new THREE.BoxGeometry(0.12, 0.095, 0.07), color: PAL.steel, ty: 0.05, tz: 0.21 },
-    { geom: new THREE.BoxGeometry(0.07, 0.14, 0.20), color: PAL.crimsonDark, tx: -0.23, ty: 0.04 },
-    { geom: new THREE.BoxGeometry(0.07, 0.14, 0.20), color: PAL.crimsonDark, tx: 0.23, ty: 0.04 },
+    { geom: new THREE.BoxGeometry(0.20, 0.16, 0.28), color: PAL.crimsonMain, rz: 0.38, tx: -0.315, ty: 0.48 },
+    { geom: new THREE.BoxGeometry(0.20, 0.16, 0.28), color: PAL.crimsonMain, rz: -0.38, tx: 0.315, ty: 0.48 },
+    { geom: new THREE.ConeGeometry(0.044, 0.15, 4, 1, true), color: PAL.steel, rz: 0.45, tx: -0.36, ty: 0.59 },
+    { geom: new THREE.ConeGeometry(0.044, 0.15, 4, 1, true), color: PAL.steel, rz: -0.45, tx: 0.36, ty: 0.59 },
+    // Tactical waist belt
+    { geom: new THREE.CylinderGeometry(0.225, 0.22, 0.11, 6, 1, true), color: PAL.cautionDark, ty: 0.05 },
   ]);
 
-  // 5) RUNNER: Angled spiked raider helmet + cheek guards + charcoal respirator
+  // 5) RUNNER: Angled spiked raider helmet + brow cowl + charcoal respirator (68 tris)
   const runnerHeadGeom = mergeColoredGeometries([
-    { geom: new THREE.DodecahedronGeometry(0.235, 1), color: PAL.crimsonMain, sx: 1.0, sy: 1.04, sz: 1.12 },
+    { geom: new THREE.SphereGeometry(0.235, 6, 4), color: PAL.crimsonMain, sx: 1.0, sy: 1.04, sz: 1.12 },
     { geom: new THREE.BoxGeometry(0.42, 0.085, 0.28), color: PAL.crimsonHigh, rx: 0.22, ty: 0.095, tz: 0.09 },
-    { geom: new THREE.BoxGeometry(0.10, 0.16, 0.24), color: PAL.crimsonDark, ry: 0.18, tx: -0.20, ty: -0.04, tz: 0.05 },
-    { geom: new THREE.BoxGeometry(0.10, 0.16, 0.24), color: PAL.crimsonDark, ry: -0.18, tx: 0.20, ty: -0.04, tz: 0.05 },
-    { geom: new THREE.CylinderGeometry(0.15, 0.11, 0.14, 6), color: PAL.gunmetal, ty: -0.115, tz: 0.11 },
-    { geom: new THREE.BoxGeometry(0.12, 0.065, 0.06), color: PAL.steel, ty: -0.12, tz: 0.22 },
-    { geom: new THREE.BoxGeometry(0.36, 0.15, 0.12), color: PAL.gunmetal, ty: -0.07, tz: -0.19 },
-    // 3 swept-back raider crest spikes
-    { geom: new THREE.ConeGeometry(0.044, 0.19, 5), color: PAL.steel, rx: -0.35, ty: 0.26, tz: 0.07 },
-    { geom: new THREE.ConeGeometry(0.046, 0.21, 5), color: PAL.steelBright, rx: -0.52, ty: 0.25, tz: -0.05 },
-    { geom: new THREE.ConeGeometry(0.04, 0.17, 5), color: PAL.steel, rx: -0.72, ty: 0.20, tz: -0.16 },
+    { geom: new THREE.BoxGeometry(0.24, 0.13, 0.22), color: PAL.gunmetal, ty: -0.11, tz: 0.10 },
+    // 2 swept-back raider crest spikes
+    { geom: new THREE.ConeGeometry(0.048, 0.21, 4, 1, true), color: PAL.steelBright, rx: -0.42, ty: 0.26, tz: 0.03 },
+    { geom: new THREE.ConeGeometry(0.044, 0.18, 4, 1, true), color: PAL.steel, rx: -0.66, ty: 0.22, tz: -0.12 },
   ]);
 
-  // 6) FAST: Sleek crouched scout-assassin torso with chevron aero-plates & dorsal fins
+  // 6) FAST: Sleek crouched scout-assassin torso with chevron aero-plates & dorsal fins (84 tris)
   const fastTorsoGeom = mergeColoredGeometries([
-    { geom: new THREE.CylinderGeometry(0.205, 0.145, 0.56, 7), color: PAL.gunmetal, ty: 0.28 },
-    // Sleek angled V-chevron breastplates
-    { geom: new THREE.BoxGeometry(0.21, 0.27, 0.09), color: PAL.scoutRust, rx: 0.22, ry: 0.34, tx: -0.11, ty: 0.38, tz: 0.125 },
-    { geom: new THREE.BoxGeometry(0.21, 0.27, 0.09), color: PAL.scoutRust, rx: 0.22, ry: -0.34, tx: 0.11, ty: 0.38, tz: 0.125 },
-    { geom: new THREE.BoxGeometry(0.07, 0.30, 0.08), color: PAL.scoutTrim, rx: 0.20, ty: 0.37, tz: 0.16 },
-    { geom: new THREE.CylinderGeometry(0.14, 0.18, 0.08, 7), color: PAL.gunmetalLight, ty: 0.56 },
-    // Swept aerodynamic shoulder fins
-    { geom: new THREE.BoxGeometry(0.15, 0.05, 0.30), color: PAL.scoutRust, rx: -0.36, rz: 0.35, tx: -0.26, ty: 0.50, tz: -0.03 },
-    { geom: new THREE.BoxGeometry(0.15, 0.05, 0.30), color: PAL.scoutRust, rx: -0.36, rz: -0.35, tx: 0.26, ty: 0.50, tz: -0.03 },
-    // Twin swept dorsal aero-fins on upper back
+    { geom: new THREE.CylinderGeometry(0.205, 0.145, 0.56, 6, 1, true), color: PAL.gunmetal, ty: 0.28 },
+    { geom: new THREE.BoxGeometry(0.21, 0.28, 0.09), color: PAL.scoutRust, rx: 0.22, ry: 0.34, tx: -0.11, ty: 0.38, tz: 0.125 },
+    { geom: new THREE.BoxGeometry(0.21, 0.28, 0.09), color: PAL.scoutRust, rx: 0.22, ry: -0.34, tx: 0.11, ty: 0.38, tz: 0.125 },
+    { geom: new THREE.BoxGeometry(0.15, 0.055, 0.30), color: PAL.scoutTrim, rx: -0.36, rz: 0.35, tx: -0.26, ty: 0.50, tz: -0.03 },
+    { geom: new THREE.BoxGeometry(0.15, 0.055, 0.30), color: PAL.scoutTrim, rx: -0.36, rz: -0.35, tx: 0.26, ty: 0.50, tz: -0.03 },
     { geom: new THREE.BoxGeometry(0.045, 0.24, 0.18), color: PAL.gunmetalLight, rx: -0.52, tx: -0.09, ty: 0.44, tz: -0.17 },
     { geom: new THREE.BoxGeometry(0.045, 0.24, 0.18), color: PAL.gunmetalLight, rx: -0.52, tx: 0.09, ty: 0.44, tz: -0.17 },
-    { geom: new THREE.BoxGeometry(0.025, 0.20, 0.05), color: PAL.scoutTrim, rx: -0.52, tx: -0.09, ty: 0.46, tz: -0.23 },
-    { geom: new THREE.BoxGeometry(0.025, 0.20, 0.05), color: PAL.scoutTrim, rx: -0.52, tx: 0.09, ty: 0.46, tz: -0.23 },
-    // Slim stealth waist belt
-    { geom: new THREE.CylinderGeometry(0.175, 0.165, 0.095, 7), color: PAL.cautionDark, ty: 0.05 },
-    { geom: new THREE.BoxGeometry(0.09, 0.075, 0.06), color: PAL.steel, ty: 0.05, tz: 0.17 },
   ]);
 
-  // 7) FAST: Swept aerodynamic finned scout helm
+  // 7) FAST: Swept aerodynamic finned scout helm (50 tris)
   const fastHeadGeom = mergeColoredGeometries([
-    // Elongated swept aerodynamic predator shell
-    { geom: new THREE.ConeGeometry(0.21, 0.48, 6), color: PAL.scoutRust, rx: -Math.PI / 2 - 0.16, ty: 0.03, tz: -0.03 },
-    { geom: new THREE.SphereGeometry(0.195, 8, 7), color: PAL.scoutDark, sx: 0.94, sy: 0.96, sz: 1.08, ty: -0.01, tz: 0.02 },
-    // Dark stealth faceplate mask
-    { geom: new THREE.CylinderGeometry(0.15, 0.095, 0.18, 6), color: PAL.gunmetal, rx: 0.12, ty: -0.055, tz: 0.13 },
-    // Central swept aero-fin
-    { geom: new THREE.BoxGeometry(0.038, 0.145, 0.36), color: PAL.gunmetalLight, rx: -0.34, ty: 0.18, tz: -0.08 },
-    { geom: new THREE.BoxGeometry(0.024, 0.05, 0.32), color: PAL.scoutTrim, rx: -0.34, ty: 0.24, tz: -0.10 },
-    // Twin swept ear blades
-    { geom: new THREE.BoxGeometry(0.035, 0.08, 0.26), color: PAL.steel, rx: -0.25, ry: -0.2, tx: -0.19, ty: 0.02, tz: -0.06 },
-    { geom: new THREE.BoxGeometry(0.035, 0.08, 0.26), color: PAL.steel, rx: -0.25, ry: 0.2, tx: 0.19, ty: 0.02, tz: -0.06 },
+    { geom: new THREE.ConeGeometry(0.215, 0.48, 6), color: PAL.scoutRust, rx: -Math.PI / 2 - 0.16, ty: 0.02, tz: -0.02 },
+    { geom: new THREE.BoxGeometry(0.22, 0.15, 0.20), color: PAL.gunmetal, rx: 0.12, ty: -0.055, tz: 0.12 },
+    { geom: new THREE.BoxGeometry(0.04, 0.145, 0.36), color: PAL.scoutTrim, rx: -0.34, ty: 0.18, tz: -0.08 },
+    { geom: new THREE.ConeGeometry(0.042, 0.24, 4, 1, true), color: PAL.steel, rx: -Math.PI / 2 - 0.22, ry: -0.18, tx: -0.19, ty: 0.02, tz: -0.07 },
+    { geom: new THREE.ConeGeometry(0.042, 0.24, 4, 1, true), color: PAL.steel, rx: -Math.PI / 2 - 0.22, ry: 0.18, tx: 0.19, ty: 0.02, tz: -0.07 },
   ]);
 
-  // Fast dual glowing amber optic lenses (dedicated unlit mesh)
+  // Fast dual glowing amber optic lenses (24 tris)
   const fastOpticsGeom = mergeColoredGeometries([
     { geom: new THREE.BoxGeometry(0.10, 0.055, 0.08), color: 0xffffff, rz: -0.22, tx: -0.085, ty: 0.015, tz: 0.20 },
     { geom: new THREE.BoxGeometry(0.10, 0.055, 0.08), color: 0xffffff, rz: 0.22, tx: 0.085, ty: 0.015, tz: 0.20 },
   ]);
 
-  // 8) HEAVY: Massive broad-shouldered exo-juggernaut with layered bolted shoulder armor
+  // 8) HEAVY: Massive broad-shouldered exo-juggernaut with layered shoulder armor (84 tris)
   const heavyTorsoGeom = mergeColoredGeometries([
-    // Broad octagonal exo-chassis core
-    { geom: new THREE.CylinderGeometry(0.34, 0.26, 0.62, 8), color: PAL.gunmetal, ty: 0.31 },
-    // Sloped layered dark-crimson breastplate + upper glacis
-    { geom: new THREE.BoxGeometry(0.56, 0.35, 0.16), color: PAL.crimsonDark, rx: 0.12, ty: 0.37, tz: 0.18 },
-    { geom: new THREE.BoxGeometry(0.46, 0.15, 0.14), color: PAL.crimsonMain, rx: 0.28, ty: 0.50, tz: 0.16 },
-    // Recessed steel chest grille + frame rails + 4 armor bolts
-    { geom: new THREE.BoxGeometry(0.24, 0.13, 0.05), color: PAL.gunmetalLight, ty: 0.33, tz: 0.26 },
-    { geom: new THREE.BoxGeometry(0.06, 0.34, 0.08), color: PAL.gunmetalLight, tx: -0.24, ty: 0.37, tz: 0.24 },
-    { geom: new THREE.BoxGeometry(0.06, 0.34, 0.08), color: PAL.gunmetalLight, tx: 0.24, ty: 0.37, tz: 0.24 },
-    { geom: new THREE.CylinderGeometry(0.025, 0.025, 0.04, 6), color: PAL.steelBright, rx: Math.PI / 2, tx: -0.21, ty: 0.48, tz: 0.27 },
-    { geom: new THREE.CylinderGeometry(0.025, 0.025, 0.04, 6), color: PAL.steelBright, rx: Math.PI / 2, tx: 0.21, ty: 0.48, tz: 0.27 },
-    { geom: new THREE.CylinderGeometry(0.025, 0.025, 0.04, 6), color: PAL.steelBright, rx: Math.PI / 2, tx: -0.21, ty: 0.26, tz: 0.27 },
-    { geom: new THREE.CylinderGeometry(0.025, 0.025, 0.04, 6), color: PAL.steelBright, rx: Math.PI / 2, tx: 0.21, ty: 0.26, tz: 0.27 },
-    // Thick armored neck gorget collar
-    { geom: new THREE.CylinderGeometry(0.24, 0.29, 0.13, 8), color: PAL.gunmetalLight, ty: 0.59, tz: 0.02 },
-    // Massive layered bolted shoulder armor (left & right!)
-    { geom: new THREE.CylinderGeometry(0.175, 0.205, 0.23, 8), color: PAL.crimsonDark, rz: 0.28, tx: -0.41, ty: 0.47 },
-    { geom: new THREE.CylinderGeometry(0.175, 0.205, 0.23, 8), color: PAL.crimsonDark, rz: -0.28, tx: 0.41, ty: 0.47 },
-    { geom: new THREE.BoxGeometry(0.22, 0.15, 0.34), color: PAL.crimsonMain, rz: 0.34, tx: -0.42, ty: 0.56 },
-    { geom: new THREE.BoxGeometry(0.22, 0.15, 0.34), color: PAL.crimsonMain, rz: -0.34, tx: 0.42, ty: 0.56 },
-    { geom: new THREE.BoxGeometry(0.06, 0.07, 0.32), color: PAL.cautionYellow, rz: 0.34, tx: -0.50, ty: 0.51 },
-    { geom: new THREE.BoxGeometry(0.06, 0.07, 0.32), color: PAL.cautionYellow, rz: -0.34, tx: 0.50, ty: 0.51 },
-    { geom: new THREE.CylinderGeometry(0.028, 0.028, 0.05, 6), color: PAL.steelBright, rz: 0.34, tx: -0.43, ty: 0.64, tz: 0.09 },
-    { geom: new THREE.CylinderGeometry(0.028, 0.028, 0.05, 6), color: PAL.steelBright, rz: 0.34, tx: -0.43, ty: 0.64, tz: -0.09 },
-    { geom: new THREE.CylinderGeometry(0.028, 0.028, 0.05, 6), color: PAL.steelBright, rz: -0.34, tx: 0.43, ty: 0.64, tz: 0.09 },
-    { geom: new THREE.CylinderGeometry(0.028, 0.028, 0.05, 6), color: PAL.steelBright, rz: -0.34, tx: 0.43, ty: 0.64, tz: -0.09 },
-    // Rear exo-power-pack + twin exhaust vents
-    { geom: new THREE.BoxGeometry(0.46, 0.42, 0.22), color: PAL.gunmetal, ty: 0.38, tz: -0.22 },
-    { geom: new THREE.CylinderGeometry(0.06, 0.075, 0.18, 7), color: PAL.steel, tx: -0.15, ty: 0.61, tz: -0.22 },
-    { geom: new THREE.CylinderGeometry(0.06, 0.075, 0.18, 7), color: PAL.steel, tx: 0.15, ty: 0.61, tz: -0.22 },
-    // Heavy waist belt + armored tassets
-    { geom: new THREE.CylinderGeometry(0.285, 0.27, 0.13, 8), color: PAL.cautionDark, ty: 0.05 },
-    { geom: new THREE.BoxGeometry(0.20, 0.16, 0.12), color: PAL.crimsonDark, ty: 0.03, tz: 0.24 },
+    { geom: new THREE.CylinderGeometry(0.34, 0.26, 0.62, 6, 1, true), color: PAL.gunmetal, ty: 0.31 },
+    { geom: new THREE.BoxGeometry(0.56, 0.38, 0.18), color: PAL.crimsonDark, rx: 0.14, ty: 0.39, tz: 0.17 },
+    { geom: new THREE.BoxGeometry(0.46, 0.42, 0.22), color: PAL.gunmetalLight, ty: 0.38, tz: -0.21 },
+    // Massive broad layered shoulder pauldrons + caution trim (L & R)
+    { geom: new THREE.BoxGeometry(0.26, 0.22, 0.36), color: PAL.crimsonMain, rz: 0.30, tx: -0.41, ty: 0.52 },
+    { geom: new THREE.BoxGeometry(0.26, 0.22, 0.36), color: PAL.crimsonMain, rz: -0.30, tx: 0.41, ty: 0.52 },
+    { geom: new THREE.BoxGeometry(0.07, 0.08, 0.34), color: PAL.cautionYellow, rz: 0.30, tx: -0.51, ty: 0.49 },
+    { geom: new THREE.BoxGeometry(0.07, 0.08, 0.34), color: PAL.cautionYellow, rz: -0.30, tx: 0.51, ty: 0.49 },
   ]);
 
-  // 9) HEAVY: Domed armored riot juggernaut helm with bolted brow & blast jaw
+  // 9) HEAVY: Domed armored riot juggernaut helm + brow guard (48 tris)
   const heavyHeadGeom = mergeColoredGeometries([
-    { geom: new THREE.SphereGeometry(0.255, 12, 8), color: PAL.crimsonDark, sx: 1.06, sy: 0.96, sz: 1.08 },
-    { geom: new THREE.CylinderGeometry(0.275, 0.28, 0.095, 10), color: PAL.gunmetalLight, ty: 0.085, tz: 0.03 },
-    { geom: new THREE.CylinderGeometry(0.024, 0.024, 0.04, 6), color: PAL.steelBright, rx: Math.PI / 2, tx: -0.14, ty: 0.09, tz: 0.28 },
-    { geom: new THREE.CylinderGeometry(0.024, 0.024, 0.04, 6), color: PAL.steelBright, rx: Math.PI / 2, tx: 0, ty: 0.09, tz: 0.295 },
-    { geom: new THREE.CylinderGeometry(0.024, 0.024, 0.04, 6), color: PAL.steelBright, rx: Math.PI / 2, tx: 0.14, ty: 0.09, tz: 0.28 },
-    { geom: new THREE.CylinderGeometry(0.235, 0.195, 0.15, 8), color: PAL.gunmetal, ty: -0.105, tz: 0.06 },
-    { geom: new THREE.CylinderGeometry(0.075, 0.075, 0.08, 7), color: PAL.steel, rz: Math.PI / 2, tx: -0.26, ty: -0.02 },
-    { geom: new THREE.CylinderGeometry(0.075, 0.075, 0.08, 7), color: PAL.steel, rz: Math.PI / 2, tx: 0.26, ty: -0.02 },
+    { geom: new THREE.SphereGeometry(0.255, 6, 4), color: PAL.crimsonDark, sx: 1.06, sy: 0.96, sz: 1.08 },
+    { geom: new THREE.BoxGeometry(0.50, 0.10, 0.34), color: PAL.gunmetalLight, ty: 0.085, tz: 0.04 },
   ]);
 
-  // 10) HEAVY: Detailed beveled armored riot shield with reinforced frame, viewport slit & caution-stripe trim!
+  // 10) HEAVY: Detailed beveled armored riot shield w/ reinforced frame, viewport slit & caution-stripe trim (70 tris)
   const shieldParts = [
-    // Main bunker chassis
     { geom: new THREE.BoxGeometry(0.84, 1.16, 0.10), color: PAL.gunmetal },
-    // Beveled top & bottom sloped armor aprons
     { geom: new THREE.BoxGeometry(0.76, 0.17, 0.10), color: PAL.gunmetalLight, rx: -0.32, ty: 0.63, tz: -0.02 },
-    { geom: new THREE.BoxGeometry(0.76, 0.17, 0.10), color: PAL.gunmetalLight, rx: 0.32, ty: -0.63, tz: -0.02 },
-    // Raised armored crimson front plates
-    { geom: new THREE.BoxGeometry(0.68, 0.22, 0.055), color: PAL.crimsonMain, ty: 0.42, tz: 0.06 },
-    { geom: new THREE.BoxGeometry(0.68, 0.46, 0.055), color: PAL.crimsonDark, ty: -0.14, tz: 0.06 },
-    // Reinforced vertical steel frame rails (L & R) + horizontal cross-struts
+    { geom: new THREE.BoxGeometry(0.68, 0.72, 0.055), color: PAL.crimsonDark, ty: 0.08, tz: 0.055 },
     { geom: new THREE.BoxGeometry(0.10, 1.20, 0.15), color: PAL.steel, tx: -0.40 },
     { geom: new THREE.BoxGeometry(0.10, 1.20, 0.15), color: PAL.steel, tx: 0.40 },
-    { geom: new THREE.BoxGeometry(0.88, 0.075, 0.14), color: PAL.steel, ty: 0.31, tz: 0.02 },
-    { geom: new THREE.BoxGeometry(0.88, 0.075, 0.14), color: PAL.steel, ty: 0.12, tz: 0.02 },
-    // Recessed viewport slit + tinted ballistic glass
-    { geom: new THREE.BoxGeometry(0.54, 0.13, 0.07), color: PAL.cautionDark, ty: 0.215, tz: 0.055 },
-    { geom: new THREE.BoxGeometry(0.48, 0.075, 0.04), color: PAL.viewportGlass, ty: 0.215, tz: 0.08 },
-    // Central vertical reinforcement rib (lower face)
-    { geom: new THREE.BoxGeometry(0.10, 0.46, 0.08), color: PAL.gunmetalLight, ty: -0.14, tz: 0.08 },
-    // Steel frame bolts (4 corners)
-    { geom: new THREE.CylinderGeometry(0.026, 0.026, 0.04, 6), color: PAL.steelBright, rx: Math.PI / 2, tx: -0.40, ty: 0.48, tz: 0.08 },
-    { geom: new THREE.CylinderGeometry(0.026, 0.026, 0.04, 6), color: PAL.steelBright, rx: Math.PI / 2, tx: 0.40, ty: 0.48, tz: 0.08 },
-    { geom: new THREE.CylinderGeometry(0.026, 0.026, 0.04, 6), color: PAL.steelBright, rx: Math.PI / 2, tx: -0.40, ty: -0.48, tz: 0.08 },
-    { geom: new THREE.CylinderGeometry(0.026, 0.026, 0.04, 6), color: PAL.steelBright, rx: Math.PI / 2, tx: 0.40, ty: -0.48, tz: 0.08 },
-    // Lower dark caution-stripe backing band
-    { geom: new THREE.BoxGeometry(0.74, 0.14, 0.065), color: PAL.cautionDark, ty: -0.46, tz: 0.06 },
+    // Recessed viewport slit + tinted ballistic glass (front-facing planes, 4 tris)
+    { geom: new THREE.PlaneGeometry(0.54, 0.14), color: PAL.cautionDark, ty: 0.22, tz: 0.088 },
+    { geom: new THREE.PlaneGeometry(0.46, 0.075), color: PAL.viewportGlass, ty: 0.22, tz: 0.094 },
+    // Lower dark caution-stripe backing band + 4 yellow hazard chevrons (10 tris)
+    { geom: new THREE.PlaneGeometry(0.74, 0.15), color: PAL.cautionDark, ty: -0.45, tz: 0.086 },
   ];
-  // 5 angled yellow caution-stripe chevrons along bottom shield trim
-  for (let s = -2; s <= 2; s++) {
+  for (let s = 0; s < 4; s++) {
     shieldParts.push({
-      geom: new THREE.BoxGeometry(0.075, 0.135, 0.03),
+      geom: new THREE.PlaneGeometry(0.085, 0.135),
       color: PAL.cautionYellow,
       rz: -0.35,
-      tx: s * 0.15,
-      ty: -0.46,
-      tz: 0.088,
+      tx: -0.255 + s * 0.17,
+      ty: -0.45,
+      tz: 0.093,
     });
   }
   const shieldGeom = mergeColoredGeometries(shieldParts);
 
-  // 11) BOMBER: Hunched demolition trooper with dark crossed chest straps & pouches
+  // 11) BOMBER: Hunched demolition trooper with dark crossed chest straps (60 tris)
   const bomberTorsoGeom = mergeColoredGeometries([
-    { geom: new THREE.CylinderGeometry(0.24, 0.21, 0.54, 7), color: PAL.crimsonMain, ty: 0.28 },
-    { geom: new THREE.BoxGeometry(0.42, 0.34, 0.28), color: PAL.crimsonDark, ty: 0.30 },
-    // Dark crossed X-harness chest straps (front & back)
-    { geom: new THREE.BoxGeometry(0.47, 0.08, 0.34), color: PAL.strapDark, rz: 0.62, ty: 0.32, tz: 0.01 },
-    { geom: new THREE.BoxGeometry(0.47, 0.08, 0.34), color: PAL.strapDark, rz: -0.62, ty: 0.32, tz: 0.01 },
-    // Center harness buckle + hazard clasp
-    { geom: new THREE.BoxGeometry(0.12, 0.12, 0.075), color: PAL.steel, ty: 0.32, tz: 0.165 },
-    { geom: new THREE.BoxGeometry(0.065, 0.065, 0.05), color: PAL.cautionYellow, ty: 0.32, tz: 0.195 },
-    // Blast collar & armored demolition shoulder caps
-    { geom: new THREE.CylinderGeometry(0.18, 0.23, 0.10, 8), color: PAL.strapDark, ty: 0.55 },
-    { geom: new THREE.CylinderGeometry(0.12, 0.145, 0.16, 7), color: PAL.gunmetalLight, rz: 0.32, tx: -0.30, ty: 0.47 },
-    { geom: new THREE.CylinderGeometry(0.12, 0.145, 0.16, 7), color: PAL.gunmetalLight, rz: -0.32, tx: 0.30, ty: 0.47 },
-    { geom: new THREE.BoxGeometry(0.14, 0.045, 0.20), color: PAL.cautionYellow, rz: 0.32, tx: -0.32, ty: 0.49 },
-    { geom: new THREE.BoxGeometry(0.14, 0.045, 0.20), color: PAL.cautionYellow, rz: -0.32, tx: 0.32, ty: 0.49 },
-    // Waist demolition belt + 3 belt canister pouches
-    { geom: new THREE.CylinderGeometry(0.24, 0.23, 0.11, 8), color: PAL.strapDark, ty: 0.05 },
-    { geom: new THREE.CylinderGeometry(0.045, 0.045, 0.12, 6), color: PAL.gunmetalLight, tx: -0.15, ty: 0.05, tz: 0.20 },
-    { geom: new THREE.CylinderGeometry(0.045, 0.045, 0.12, 6), color: PAL.gunmetalLight, tx: 0.0, ty: 0.05, tz: 0.22 },
-    { geom: new THREE.CylinderGeometry(0.045, 0.045, 0.12, 6), color: PAL.gunmetalLight, tx: 0.15, ty: 0.05, tz: 0.20 },
+    { geom: new THREE.CylinderGeometry(0.24, 0.21, 0.54, 6, 1, true), color: PAL.crimsonMain, ty: 0.28 },
+    // Dark crossed X-harness chest straps
+    { geom: new THREE.BoxGeometry(0.47, 0.085, 0.34), color: PAL.strapDark, rz: 0.62, ty: 0.32, tz: 0.01 },
+    { geom: new THREE.BoxGeometry(0.47, 0.085, 0.34), color: PAL.strapDark, rz: -0.62, ty: 0.32, tz: 0.01 },
+    // Armored demolition shoulder caps
+    { geom: new THREE.BoxGeometry(0.18, 0.14, 0.24), color: PAL.gunmetalLight, rz: 0.32, tx: -0.30, ty: 0.47 },
+    { geom: new THREE.BoxGeometry(0.18, 0.14, 0.24), color: PAL.gunmetalLight, rz: -0.32, tx: 0.30, ty: 0.47 },
   ]);
 
-  // 12) BOMBER: Demolition blast helmet with twin cheek respirator filters
+  // 12) BOMBER: Demolition blast helmet with forehead visor plate (48 tris)
   const bomberHeadGeom = mergeColoredGeometries([
-    { geom: new THREE.SphereGeometry(0.225, 10, 8), color: PAL.gunmetal, sx: 1.0, sy: 1.02, sz: 1.06 },
+    { geom: new THREE.SphereGeometry(0.225, 6, 4), color: PAL.gunmetal, sx: 1.0, sy: 1.02, sz: 1.06 },
     { geom: new THREE.BoxGeometry(0.38, 0.11, 0.24), color: PAL.crimsonMain, rx: 0.16, ty: 0.09, tz: 0.09 },
-    { geom: new THREE.BoxGeometry(0.34, 0.045, 0.22), color: PAL.cautionYellow, rx: 0.16, ty: 0.145, tz: 0.06 },
-    // Twin cheek respirator canisters
-    { geom: new THREE.CylinderGeometry(0.062, 0.068, 0.10, 7), color: PAL.gunmetalLight, rx: 0.35, rz: 0.3, tx: -0.14, ty: -0.10, tz: 0.16 },
-    { geom: new THREE.CylinderGeometry(0.062, 0.068, 0.10, 7), color: PAL.gunmetalLight, rx: 0.35, rz: -0.3, tx: 0.14, ty: -0.10, tz: 0.16 },
-    { geom: new THREE.CylinderGeometry(0.052, 0.052, 0.03, 7), color: PAL.cautionYellow, rx: 0.35, rz: 0.3, tx: -0.155, ty: -0.115, tz: 0.205 },
-    { geom: new THREE.CylinderGeometry(0.052, 0.052, 0.03, 7), color: PAL.cautionYellow, rx: 0.35, rz: -0.3, tx: 0.155, ty: -0.115, tz: 0.205 },
   ]);
 
-  // 13) BOMBER: Faceted spiked demolition bomb sphere with hazard band (casing) + pulsing ember core
+  // 13) BOMBER: Faceted spiked demolition bomb sphere with hazard band (60 tris) + ember core (24 tris)
   const bombShellParts = [
-    { geom: new THREE.IcosahedronGeometry(0.31, 1), color: PAL.bombIron },
-    // Equatorial dark hazard ring
-    { geom: new THREE.CylinderGeometry(0.33, 0.33, 0.095, 12), color: PAL.cautionDark },
-    // Top steel detonator collar
-    { geom: new THREE.CylinderGeometry(0.105, 0.145, 0.11, 8), color: PAL.steel, ty: 0.31 },
-    { geom: new THREE.CylinderGeometry(0.12, 0.12, 0.035, 8), color: PAL.crimsonMain, ty: 0.365 },
+    { geom: new THREE.IcosahedronGeometry(0.32, 0), color: PAL.bombIron },
+    { geom: new THREE.CylinderGeometry(0.34, 0.34, 0.095, 8, 1, true), color: PAL.cautionYellow },
   ];
-  // 6 alternating yellow hazard blocks around the bomb's equatorial band
-  for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * Math.PI * 2;
-    bombShellParts.push({
-      geom: new THREE.BoxGeometry(0.115, 0.09, 0.045),
-      color: PAL.cautionYellow,
-      ry: -a + Math.PI / 2,
-      tx: Math.cos(a) * 0.328,
-      ty: 0,
-      tz: Math.sin(a) * 0.328,
-    });
-  }
-  // 8 faceted naval-mine steel spikes (4 upper, 4 lower)
   const spikeDirs = [
-    [1, 0.72, 1], [-1, 0.72, 1], [1, 0.72, -1], [-1, 0.72, -1],
-    [1, -0.72, 1], [-1, -0.72, 1], [1, -0.72, -1], [-1, -0.72, -1],
+    [1, 0.72, 0], [-1, 0.72, 0], [0, 0.72, 1], [0, 0.72, -1],
+    [0.85, -0.72, 0.85], [-0.85, -0.72, -0.85],
   ];
   const upVec = new THREE.Vector3(0, 1, 0);
   const dirVec = new THREE.Vector3();
@@ -635,36 +515,33 @@ function buildEnemyGeometries() {
     qTmp.setFromUnitVectors(upVec, dirVec);
     eTmp.setFromQuaternion(qTmp, 'XYZ');
     bombShellParts.push({
-      geom: new THREE.ConeGeometry(0.058, 0.17, 5),
+      geom: new THREE.ConeGeometry(0.06, 0.17, 4, 1, true),
       color: PAL.steel,
       rx: eTmp.x,
       ry: eTmp.y,
       rz: eTmp.z,
-      tx: dirVec.x * 0.34,
-      ty: dirVec.y * 0.34,
-      tz: dirVec.z * 0.34,
+      tx: dirVec.x * 0.33,
+      ty: dirVec.y * 0.33,
+      tz: dirVec.z * 0.33,
     });
   }
   const bomberShellGeom = mergeColoredGeometries(bombShellParts);
 
-  // Pulsing ember core ports + top fuse glow (unlit controlled ember glow)
+  // Pulsing ember core ports + top fuse beacon (24 tris)
   const bomberEmberGeom = mergeColoredGeometries([
-    { geom: new THREE.OctahedronGeometry(0.11, 0), color: 0xffffff, ty: 0.415 },
-    { geom: new THREE.OctahedronGeometry(0.085, 0), color: 0xffffff, tx: 0.315 },
-    { geom: new THREE.OctahedronGeometry(0.085, 0), color: 0xffffff, tx: -0.315 },
-    { geom: new THREE.OctahedronGeometry(0.085, 0), color: 0xffffff, tz: 0.315 },
-    { geom: new THREE.OctahedronGeometry(0.085, 0), color: 0xffffff, tz: -0.315 },
-    { geom: new THREE.OctahedronGeometry(0.085, 0), color: 0xffffff, ty: -0.315 },
+    { geom: new THREE.OctahedronGeometry(0.125, 0), color: 0xffffff, ty: 0.38 },
+    { geom: new THREE.OctahedronGeometry(0.09, 0), color: 0xffffff, tz: 0.32 },
+    { geom: new THREE.OctahedronGeometry(0.09, 0), color: 0xffffff, tz: -0.32 },
   ]);
 
-  // Narrow tactical slit visor (runner / heavy / bomber)
+  // Narrow tactical slit visor (runner / heavy / bomber, 12 tris)
   const visorGeom = new THREE.BoxGeometry(0.30, 0.068, 0.08);
 
-  // Ground contact shadow blob
-  const shadowGeom = new THREE.CircleGeometry(0.46, 10);
+  // Ground contact shadow blob (8 tris)
+  const shadowGeom = new THREE.CircleGeometry(0.46, 8);
   shadowGeom.rotateX(-Math.PI / 2);
 
-  // Heavy floating mini HP bar (background centered; fill anchored at left edge x=0..1.40)
+  // Heavy floating mini HP bar (background centered; fill anchored at left edge x=0..1.40, 2+2 tris)
   const hpBgGeom = new THREE.PlaneGeometry(1.52, 0.22);
   const hpFillGeom = new THREE.PlaneGeometry(1.40, 0.13);
   hpFillGeom.translate(0.70, 0, 0.01);
@@ -717,6 +594,14 @@ function initInstancedMesh(geom, mat, maxCount, castShadow = false) {
 }
 
 export function createEnemies({ scene, state, events, config } = {}) {
+  const isMobile = detectMobilePerf();
+  const MAX_RAGDOLLS = isMobile ? MOBILE_MAX_RAGDOLLS : DESKTOP_MAX_RAGDOLLS;
+  const MAX_RENDER_INSTANCES = MAX_ENEMIES + MAX_RAGDOLLS;
+  const MAX_RUNNERS = MAX_RENDER_INSTANCES;
+  const MAX_RENDER_HEAVIES = MAX_HEAVIES + (isMobile ? 12 : 24);
+  const MAX_RENDER_BOMBERS = MAX_BOMBERS + (isMobile ? 12 : 24);
+  const allowCastShadow = !isMobile;
+
   const bridgeCfg = { ...DEFAULT_BRIDGE, ...(config?.BRIDGE || {}) };
   const enemyDefs = {
     runner: { ...DEFAULT_ENEMY_TYPES.runner, ...(config?.ENEMY_TYPES?.runner || {}) },
@@ -798,14 +683,14 @@ export function createEnemies({ scene, state, events, config } = {}) {
   const fastLeftArmMesh = initInstancedMesh(geoms.fastLeftArmGeom, limbMat, MAX_FAST, false);
   const fastRightArmMesh = initInstancedMesh(geoms.fastRightArmGeom, limbMat, MAX_FAST, false);
 
-  // 4 bespoke sculpted class torsos & helmets (0 GPU draw calls for absent classes!)
-  const runnerTorsoMesh = initInstancedMesh(geoms.runnerTorsoGeom, armorMat, MAX_RUNNERS, true);
+  // 4 bespoke sculpted class torsos & helmets (0 GPU draw calls for absent classes; castShadow disabled on mobile!)
+  const runnerTorsoMesh = initInstancedMesh(geoms.runnerTorsoGeom, armorMat, MAX_RUNNERS, allowCastShadow);
   const runnerHeadMesh = initInstancedMesh(geoms.runnerHeadGeom, helmMat, MAX_RUNNERS, false);
-  const fastTorsoMesh = initInstancedMesh(geoms.fastTorsoGeom, armorMat, MAX_FAST, true);
+  const fastTorsoMesh = initInstancedMesh(geoms.fastTorsoGeom, armorMat, MAX_FAST, allowCastShadow);
   const fastHeadMesh = initInstancedMesh(geoms.fastHeadGeom, helmMat, MAX_FAST, false);
-  const heavyTorsoMesh = initInstancedMesh(geoms.heavyTorsoGeom, armorMat, MAX_RENDER_HEAVIES, true);
+  const heavyTorsoMesh = initInstancedMesh(geoms.heavyTorsoGeom, armorMat, MAX_RENDER_HEAVIES, allowCastShadow);
   const heavyHeadMesh = initInstancedMesh(geoms.heavyHeadGeom, helmMat, MAX_RENDER_HEAVIES, false);
-  const bomberTorsoMesh = initInstancedMesh(geoms.bomberTorsoGeom, armorMat, MAX_RENDER_BOMBERS, true);
+  const bomberTorsoMesh = initInstancedMesh(geoms.bomberTorsoGeom, armorMat, MAX_RENDER_BOMBERS, allowCastShadow);
   const bomberHeadMesh = initInstancedMesh(geoms.bomberHeadGeom, helmMat, MAX_RENDER_BOMBERS, false);
 
   // Glowing narrow slit visor + fast dual amber optics
@@ -813,10 +698,10 @@ export function createEnemies({ scene, state, events, config } = {}) {
   const fastOpticsMesh = initInstancedMesh(geoms.fastOpticsGeom, fastOpticsMat, MAX_FAST, false);
 
   // Class signature props: Heavy riot shield, Heavy HP bar, Bomber spiked bomb + ember core
-  const shieldMesh = initInstancedMesh(geoms.shieldGeom, shieldMat, MAX_RENDER_HEAVIES, true);
+  const shieldMesh = initInstancedMesh(geoms.shieldGeom, shieldMat, MAX_RENDER_HEAVIES, allowCastShadow);
   const hpBgMesh = initInstancedMesh(geoms.hpBgGeom, hpBgMat, MAX_HEAVIES, false);
   const hpFillMesh = initInstancedMesh(geoms.hpFillGeom, hpFillMat, MAX_HEAVIES, false);
-  const bomberShellMesh = initInstancedMesh(geoms.bomberShellGeom, bombShellMat, MAX_BOMBERS, true);
+  const bomberShellMesh = initInstancedMesh(geoms.bomberShellGeom, bombShellMat, MAX_BOMBERS, allowCastShadow);
   const bomberEmberMesh = initInstancedMesh(geoms.bomberEmberGeom, bomberEmberMat, MAX_BOMBERS, false);
 
   group.add(

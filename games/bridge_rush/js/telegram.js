@@ -7,6 +7,7 @@ const STORAGE_PREFIX = 'navaibkozheno_bridge_rush:';
 const CLOUD_PREFIX = 'br_';
 const CLOUD_MAX_VALUE_BYTES = 4096;
 const DEFAULT_CHANNEL_URL = 'https://t.me/navaibkozheno';
+const DEFAULT_SHARE_URL = 'https://t.me/navaibkozheno_bot/app?startapp=bridge_rush';
 
 const FALLBACK_USER = Object.freeze({
   id: 'local',
@@ -520,14 +521,27 @@ export function createTelegram({
     return channelUrl || DEFAULT_CHANNEL_URL;
   }
 
+  function resolveShareUrl() {
+    if (typeof shareUrl === 'string' && shareUrl.trim()) {
+      return shareUrl.trim();
+    }
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.__NAVAIBKOZHENO_SHARE_URL__ === 'string' &&
+      window.__NAVAIBKOZHENO_SHARE_URL__.trim()
+    ) {
+      return window.__NAVAIBKOZHENO_SHARE_URL__.trim();
+    }
+    return DEFAULT_SHARE_URL;
+  }
+
   function shareScore(score = 0, level = 1) {
     const parsedLevel = Number(level);
     const safeLevel = Number.isFinite(parsedLevel) ? Math.max(1, Math.floor(parsedLevel)) : 1;
     const parsedScore = Number(score);
     const safeScore = Number.isFinite(parsedScore) ? Math.max(0, Math.floor(parsedScore)) : 0;
-    const text = `Я дошёл до волны ${safeLevel} и набрал ${safeScore} очков в игре из рекламы от @Навайбкожено! Попробуй побить!`;
-    const targetUrl =
-      (typeof shareUrl === 'string' && shareUrl.trim()) || resolveChannelUrl();
+    const text = `Я дошёл до волны ${safeLevel} и набрал ${safeScore} очков в игре из рекламы от @navaibkozheno! Попробуй побить!`;
+    const targetUrl = resolveShareUrl();
     const tgShareLink = `https://t.me/share/url?url=${encodeURIComponent(
       targetUrl
     )}&text=${encodeURIComponent(text)}`;

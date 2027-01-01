@@ -1,11 +1,39 @@
-// Bridge Rush — High-Performance InstancedMesh Projectile Pool
-// Owns standard glowing bullets/tracers, fireballs/flames, cyan plasma beams, and 3D rockets.
+// Bridge Rush — Ultra-Light Mobile-First InstancedMesh Projectile Pool
+// Owns low-poly bullets/tracers, fireballs/flames, neon plasma lances, and 3D rockets (100% MeshBasicMaterial).
 import * as THREE from '../../vendor/three.module.min.js';
 
-const MAX_PROJECTILES = 350;
+const MAX_PROJECTILES_DESKTOP = 350;
+const MAX_PROJECTILES_MOBILE = 180;
 const DESPAWN_Z_MIN = -118;
 const DESPAWN_Z_MAX = 20;
 const DESPAWN_X_MAX = 16;
+
+function detectMobilePerf() {
+  if (typeof window === 'undefined') return false;
+  if (window.__BR_PERF__ && typeof window.__BR_PERF__.isMobile === 'boolean') {
+    return window.__BR_PERF__.isMobile;
+  }
+  try {
+    const params = new URLSearchParams(window.location?.search || '');
+    const q = (params.get('quality') || '').toLowerCase();
+    if (q === 'mobile') return true;
+    if (q === 'desktop') return false;
+  } catch {
+    // Ignore URL parse errors in restricted environments
+  }
+  const tgPlatform = window.Telegram?.WebApp?.platform;
+  if (tgPlatform === 'android' || tgPlatform === 'ios') return true;
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return true;
+  if (
+    typeof navigator !== 'undefined' &&
+    navigator.maxTouchPoints > 0 &&
+    Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 900
+  ) {
+    return true;
+  }
+  return false;
+}
 
 const GIANT_SCALE_MULT = 2.4;
 const GIANT_RADIUS_MULT = 2.15;
@@ -154,137 +182,135 @@ function normalizeColorHex(color, fallback) {
 }
 
 /**
- * Builds a sleek 3D rocket geometry (nosecone + fuselage + tapered nozzle + 4 swept tail fins)
- * oriented with its pointed nose toward -Z and nozzle/fins toward +Z.
+ * Builds an exact zero-degenerate-triangle bipyramid (pointed front nose at zFront,
+ * polygonal ring of `sides` vertices at zMid, tapered tail at zBack) with outward CCW normals.
+ * Triangle count = sides * 2 (e.g. 6 sides -> 12 tris, 4 sides -> 8 tris).
  */
-function createRocketBodyGeometry() {
-  // Sculpted 3D warhead + collar + grooved fuselage + tapered nozzle + 4 swept tail fins
-  // Lathe profile MUST ascend in +Y so FrontSide faces outward; rotateX(-PI/2) maps +Y -> -Z (nose forward)
-  const profile = [
-    new THREE.Vector2(0.085, -0.58), // inner nozzle lip
-    new THREE.Vector2(0.145, -0.58), // flared exhaust bell
-    new THREE.Vector2(0.105, -0.45), // nozzle throat
-    new THREE.Vector2(0.155, -0.35), // aft fuselage ring
-    new THREE.Vector2(0.142, -0.26), // machined groove
-    new THREE.Vector2(0.162, -0.18), // main cylindrical body
-    new THREE.Vector2(0.162, 0.24),  // forward body
-    new THREE.Vector2(0.175, 0.29),  // warhead collar band
-    new THREE.Vector2(0.155, 0.34),  // warhead base
-    new THREE.Vector2(0.102, 0.54),  // ogive nose taper
-    new THREE.Vector2(0.0, 0.74),    // sharp warhead tip
-  ];
-
-  const lathe = new THREE.LatheGeometry(profile, 10);
-  lathe.rotateX(-Math.PI / 2);
-  const bodyNonIndexed = lathe.index ? lathe.toNonIndexed() : lathe;
-  lathe.dispose();
-
-  const bodyPos = bodyNonIndexed.attributes.position.array;
-
-  // 4 swept tail fins (each fin = double-sided wedge prism -> 4 triangles per fin = 48 floats * 3? Let's emit exact triangles)
-  const finVerts = [];
+function createBiPyramidGeometry(sides, radius, zFront, zMid, zBack) {
+  const verts = new Float32Array(sides * 2 * 9);
+  let ptr = 0;
   const pushTri = (ax, ay, az, bx, by, bz, cx, cy, cz) => {
-    finVerts.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+    verts[ptr++] = ax; verts[ptr++] = ay; verts[ptr++] = az;
+    verts[ptr++] = bx; verts[ptr++] = by; verts[ptr++] = bz;
+    verts[ptr++] = cx; verts[ptr++] = cy; verts[ptr++] = cz;
   };
 
+  for (let i = 0; i < sides; i++) {
+    const a0 = (i / sides) * Math.PI * 2;
+    const a1 = ((i + 1) / sides) * Math.PI * 2;
+    const x0 = Math.cos(a0) * radius;
+    const y0 = Math.sin(a0) * radius;
+    const x1 = Math.cos(a1) * radius;
+    const y1 = Math.sin(a1) * radius;
+
+    // Front cone: (A, F, B) -> outward + forward normal
+    pushTri(x0, y0, zMid, 0, 0, zFront, x1, y1, zMid);
+    // Back cone: (A, B, K) -> outward + backward normal
+    pushTri(x0, y0, zMid, x1, y1, zMid, 0, 0, zBack);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Builds an ultra-light 12-triangle sculpted 3D rocket (pointed warhead + fuselage + 4 swept delta fins)
+ * with baked vertex-color contrast so MeshBasicMaterial stays rich and 3D at 0 lighting cost.
+ */
+function createRocketBodyGeometry() {
+  const sides = 4;
+  const r = 0.20;
+  const zFront = -0.84;
+  const zMid = -0.22;
+  const zBack = 0.62;
+
+  // 4 nosecone tris + 4 fuselage tris + 4 swept delta tail fins = 12 tris total
+  const triCount = 12;
+  const verts = new Float32Array(triCount * 9);
+  const colors = new Float32Array(triCount * 9);
+  let vPtr = 0;
+  let cPtr = 0;
+
+  const pushTri = (
+    ax, ay, az, ar, ag, ab,
+    bx, by, bz, br, bg, bb,
+    cx, cy, cz, cr, cg, cb
+  ) => {
+    verts[vPtr++] = ax; verts[vPtr++] = ay; verts[vPtr++] = az;
+    verts[vPtr++] = bx; verts[vPtr++] = by; verts[vPtr++] = bz;
+    verts[vPtr++] = cx; verts[vPtr++] = cy; verts[vPtr++] = cz;
+    colors[cPtr++] = ar; colors[cPtr++] = ag; colors[cPtr++] = ab;
+    colors[cPtr++] = br; colors[cPtr++] = bg; colors[cPtr++] = bb;
+    colors[cPtr++] = cr; colors[cPtr++] = cg; colors[cPtr++] = cb;
+  };
+
+  for (let i = 0; i < sides; i++) {
+    const a0 = (i / sides) * Math.PI * 2 + Math.PI / 4;
+    const a1 = ((i + 1) / sides) * Math.PI * 2 + Math.PI / 4;
+    const x0 = Math.cos(a0) * r;
+    const y0 = Math.sin(a0) * r;
+    const x1 = Math.cos(a1) * r;
+    const y1 = Math.sin(a1) * r;
+
+    // Subtle baked top-to-bottom shading so 4-sided fuselage reads crisp without PBR lights
+    const shade = 0.72 + 0.24 * Math.max(-1, Math.min(1, (y0 + y1) / (2 * r)));
+
+    // Warhead nosecone (brighter tip)
+    pushTri(
+      x0, y0, zMid, shade, shade * 0.96, shade * 0.92,
+      0, 0, zFront, 1.0, 0.98, 0.92,
+      x1, y1, zMid, shade, shade * 0.96, shade * 0.92
+    );
+    // Tapered body to nozzle (darker aft taper)
+    const aft = shade * 0.78;
+    pushTri(
+      x0, y0, zMid, shade, shade * 0.94, shade * 0.90,
+      x1, y1, zMid, shade, shade * 0.94, shade * 0.90,
+      0, 0, zBack, aft * 0.75, aft * 0.72, aft * 0.72
+    );
+  }
+
+  // 4 swept delta tail fins (dark gunmetal contrast, DoubleSide)
   for (let i = 0; i < 4; i++) {
     const angle = (i * Math.PI) / 2 + Math.PI / 4;
     const cosA = Math.cos(angle);
     const sinA = Math.sin(angle);
-    // Tangent for fin thickness
-    const tx = -sinA * 0.022;
-    const ty = cosA * 0.022;
-
-    const rIn = 0.135;
-    const rOut = 0.34;
-    const zFront = 0.06;   // +Z is toward the rear of the rocket
-    const zRear = 0.44;
-    const zTip = 0.50;
-
-    // 4 key vertices of fin center plane
-    const x1 = cosA * rIn,  y1 = sinA * rIn,  z1 = zFront;
-    const x2 = cosA * rIn,  y2 = sinA * rIn,  z2 = zRear;
-    const x3 = cosA * rOut, y3 = sinA * rOut, z3 = zTip;
-    const x4 = cosA * rOut, y4 = sinA * rOut, z4 = zFront + 0.18;
-
-    // Side +T
-    pushTri(x1 + tx, y1 + ty, z1, x2 + tx, y2 + ty, z2, x3 + tx, y3 + ty, z3);
-    pushTri(x1 + tx, y1 + ty, z1, x3 + tx, y3 + ty, z3, x4 + tx, y4 + ty, z4);
-    // Side -T (reversed winding)
-    pushTri(x1 - tx, y1 - ty, z1, x3 - tx, y3 - ty, z3, x2 - tx, y2 - ty, z2);
-    pushTri(x1 - tx, y1 - ty, z1, x4 - tx, y4 - ty, z4, x3 - tx, y3 - ty, z3);
-    // Outer fin edge cap
-    pushTri(x4 + tx, y4 + ty, z4, x3 + tx, y3 + ty, z3, x3 - tx, y3 - ty, z3);
-    pushTri(x4 + tx, y4 + ty, z4, x3 - tx, y3 - ty, z3, x4 - tx, y4 - ty, z4);
-    // Leading edge cap
-    pushTri(x1 + tx, y1 + ty, z1, x4 + tx, y4 + ty, z4, x4 - tx, y4 - ty, z4);
-    pushTri(x1 + tx, y1 + ty, z1, x4 - tx, y4 - ty, z4, x1 - tx, y1 - ty, z1);
+    pushTri(
+      cosA * 0.14, sinA * 0.14, 0.04, 0.34, 0.36, 0.42,
+      cosA * 0.06, sinA * 0.06, 0.54, 0.28, 0.30, 0.36,
+      cosA * 0.40, sinA * 0.40, 0.62, 0.46, 0.48, 0.54
+    );
   }
 
-  const merged = new Float32Array(bodyPos.length + finVerts.length);
-  merged.set(bodyPos, 0);
-  merged.set(finVerts, bodyPos.length);
-  bodyNonIndexed.dispose();
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(merged, 3));
-  geometry.computeVertexNormals();
-  return geometry;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  return geo;
 }
 
 /**
- * Builds a slim, razor-crisp aerodynamic tracer halo oriented with its head at -Z
- * and a sleek tapered kinetic streak trailing toward +Z (~30% slimmer to avoid glare).
+ * Slim 8-triangle aerodynamic bullet tracer halo (<= 12 tris):
+ * pointed head at -Z, diamond collar around core, long vanishing needle tail toward +Z.
  */
 function createBulletTracerGeometry() {
-  // Ascending +Y -> outward FrontSide; rotateX(-PI/2) maps +Y -> -Z (head) and -Y -> +Z (tail)
-  const profile = [
-    new THREE.Vector2(0.0, -1.60),   // vanishing needle tail (+Z), total length 2.32
-    new THREE.Vector2(0.044, -0.98), // slim tapering streak
-    new THREE.Vector2(0.090, -0.30), // crisp tracer shaft
-    new THREE.Vector2(0.128, 0.24),  // slim saturated halo (~30% slimmer than 0.185)
-    new THREE.Vector2(0.098, 0.52),  // head bevel
-    new THREE.Vector2(0.0, 0.72),    // pointed tip (-Z)
-  ];
-  const geo = new THREE.LatheGeometry(profile, 7);
-  geo.rotateX(-Math.PI / 2);
-  return geo;
+  return createBiPyramidGeometry(4, 0.132, -0.72, -0.24, 1.62);
 }
 
 /**
- * Builds a surgical neon plasma lance sheath pointed toward -Z with a
- * sleek tapered energy wake toward +Z (slimmer so boss/gates remain razor-clear).
+ * Sleek 8-triangle neon plasma lance sheath (<= 12 tris) pointed toward -Z.
  */
 function createPlasmaHaloGeometry() {
-  // Ascending +Y -> outward FrontSide; rotateX(-PI/2) maps +Y -> -Z (tip) and -Y -> +Z (wake)
-  const profile = [
-    new THREE.Vector2(0.0, -1.86),   // sharp plasma tail (+Z), total length 3.70
-    new THREE.Vector2(0.10, -1.45),  // wake taper
-    new THREE.Vector2(0.175, -0.78), // rear energy channel
-    new THREE.Vector2(0.215, 0.40),  // crisp beam sheath (~38% slimmer than 0.35)
-    new THREE.Vector2(0.175, 1.38),  // front plasma bow
-    new THREE.Vector2(0.0, 1.84),    // leading spear tip (-Z)
-  ];
-  const geo = new THREE.LatheGeometry(profile, 8);
-  geo.rotateX(-Math.PI / 2);
-  return geo;
+  return createBiPyramidGeometry(4, 0.215, -1.84, -0.32, 1.86);
 }
 
 /**
- * Builds a restrained billowing rocket smoke wake trailing behind the nozzle toward +Z.
+ * Lightweight 8-triangle rocket smoke wake trailing behind the nozzle toward +Z.
  */
 function createRocketSmokeGeometry() {
-  // Ascending +Y -> outward FrontSide; rotateX(-PI/2) maps -Y -> +Z (trailing behind rocket nozzle)
-  const profile = [
-    new THREE.Vector2(0.0, -2.92),   // soft tapered fade (+2.92)
-    new THREE.Vector2(0.22, -2.26),  // trailing wake
-    new THREE.Vector2(0.27, -1.56),  // controlled smoke plume
-    new THREE.Vector2(0.14, -0.92),  // tight heated plume base
-    new THREE.Vector2(0.0, -0.66),   // inside nozzle exit (+0.66)
-  ];
-  const geo = new THREE.LatheGeometry(profile, 8);
-  geo.rotateX(-Math.PI / 2);
-  return geo;
+  return createBiPyramidGeometry(4, 0.27, 0.66, 1.56, 2.92);
 }
 
 function createInstancedLayer(geometry, material, maxCount, name) {
@@ -310,16 +336,17 @@ function createInstancedLayer(geometry, material, maxCount, name) {
 }
 
 export function createProjectiles({ scene, state } = {}) {
+  const isMobile = detectMobilePerf();
+  const maxPool = isMobile ? MAX_PROJECTILES_MOBILE : MAX_PROJECTILES_DESKTOP;
+
   const group = new THREE.Group();
   group.name = 'ProjectilesGroup';
   if (scene) {
     scene.add(group);
   }
 
-  // --- 1. Standard Kinetic Bullets / Tracers (slim razor core + restrained saturated halo) ---
-  const bulletCoreGeo = new THREE.CapsuleGeometry(0.056, 0.90, 4, 8);
-  bulletCoreGeo.rotateX(Math.PI / 2);
-  bulletCoreGeo.translate(0, 0, -0.05);
+  // --- 1. Standard Kinetic Bullets / Tracers (12 tris core + 8 tris halo = 20 tris total) ---
+  const bulletCoreGeo = createBiPyramidGeometry(6, 0.062, -0.56, -0.18, 0.46);
   const bulletCoreMat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
     toneMapped: true,
@@ -327,7 +354,7 @@ export function createProjectiles({ scene, state } = {}) {
   const bulletCoreMesh = createInstancedLayer(
     bulletCoreGeo,
     bulletCoreMat,
-    MAX_PROJECTILES,
+    maxPool,
     'Projectiles_BulletCore'
   );
 
@@ -344,12 +371,12 @@ export function createProjectiles({ scene, state } = {}) {
   const bulletTracerMesh = createInstancedLayer(
     bulletTracerGeo,
     bulletTracerMat,
-    MAX_PROJECTILES,
+    maxPool,
     'Projectiles_BulletTracer'
   );
 
-  // --- 2. Grounded Fiery Fireballs / Flame Blooms ---
-  const flameCoreGeo = new THREE.IcosahedronGeometry(0.27, 1);
+  // --- 2. Grounded Fiery Fireballs / Flame Blooms (12 tris core + 8 tris aura = 20 tris total) ---
+  const flameCoreGeo = createBiPyramidGeometry(6, 0.28, -0.30, 0.0, 0.30);
   const flameCoreMat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
     toneMapped: true,
@@ -357,11 +384,11 @@ export function createProjectiles({ scene, state } = {}) {
   const flameCoreMesh = createInstancedLayer(
     flameCoreGeo,
     flameCoreMat,
-    MAX_PROJECTILES,
+    maxPool,
     'Projectiles_FlameCore'
   );
 
-  const flameAuraGeo = new THREE.IcosahedronGeometry(0.45, 1);
+  const flameAuraGeo = new THREE.OctahedronGeometry(0.47, 0);
   const flameAuraMat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
     transparent: true,
@@ -374,13 +401,12 @@ export function createProjectiles({ scene, state } = {}) {
   const flameAuraMesh = createInstancedLayer(
     flameAuraGeo,
     flameAuraMat,
-    MAX_PROJECTILES,
+    maxPool,
     'Projectiles_FlameAura'
   );
 
-  // --- 3. Razor-Sharp Neon Plasma Lances ---
-  const plasmaCoreGeo = new THREE.CapsuleGeometry(0.072, 2.75, 4, 8);
-  plasmaCoreGeo.rotateX(Math.PI / 2);
+  // --- 3. Razor-Sharp Neon Plasma Lances (8 tris core + 8 tris sheath = 16 tris total) ---
+  const plasmaCoreGeo = createBiPyramidGeometry(4, 0.082, -1.44, 0.0, 1.44);
   const plasmaCoreMat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
     toneMapped: true,
@@ -388,7 +414,7 @@ export function createProjectiles({ scene, state } = {}) {
   const plasmaCoreMesh = createInstancedLayer(
     plasmaCoreGeo,
     plasmaCoreMat,
-    MAX_PROJECTILES,
+    maxPool,
     'Projectiles_PlasmaCore'
   );
 
@@ -405,28 +431,27 @@ export function createProjectiles({ scene, state } = {}) {
   const plasmaHaloMesh = createInstancedLayer(
     plasmaHaloGeo,
     plasmaHaloMat,
-    MAX_PROJECTILES,
+    maxPool,
     'Projectiles_PlasmaHalo'
   );
 
-  // --- 4. Sculpted 3D Rockets + Crisp Fire Jet + Realistic Warm Smoke Wake ---
+  // --- 4. Sculpted 3D Rockets (12 tris body + 4 tris jet + 8 tris smoke = 24 tris total) ---
   const rocketBodyGeo = createRocketBodyGeometry();
   rocketBodyGeo.scale(1.12, 1.12, 1.12);
-  const rocketBodyMat = new THREE.MeshStandardMaterial({
+  const rocketBodyMat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
-    roughness: 0.30,
-    metalness: 0.55,
-    emissive: 0x381100,
-    emissiveIntensity: 0.30,
+    vertexColors: true,
+    side: THREE.DoubleSide,
+    toneMapped: true,
   });
   const rocketBodyMesh = createInstancedLayer(
     rocketBodyGeo,
     rocketBodyMat,
-    MAX_PROJECTILES,
+    maxPool,
     'Projectiles_RocketBody'
   );
 
-  const rocketExhaustGeo = new THREE.ConeGeometry(0.18, 1.35, 8, 1, true);
+  const rocketExhaustGeo = new THREE.ConeGeometry(0.18, 1.35, 4, 1, true);
   // Cone tip is +Y; rotateX(+PI/2) puts tip at +Z (trailing behind nozzle) and open base at nozzle
   rocketExhaustGeo.rotateX(Math.PI / 2);
   rocketExhaustGeo.translate(0, 0, 1.24);
@@ -442,7 +467,7 @@ export function createProjectiles({ scene, state } = {}) {
   const rocketExhaustMesh = createInstancedLayer(
     rocketExhaustGeo,
     rocketExhaustMat,
-    MAX_PROJECTILES,
+    maxPool,
     'Projectiles_RocketExhaust'
   );
   rocketExhaustMesh.renderOrder = 2;
@@ -459,7 +484,7 @@ export function createProjectiles({ scene, state } = {}) {
   const rocketSmokeMesh = createInstancedLayer(
     rocketSmokeGeo,
     rocketSmokeMat,
-    MAX_PROJECTILES,
+    maxPool,
     'Projectiles_RocketSmoke'
   );
   rocketSmokeMesh.renderOrder = 1;
@@ -480,14 +505,17 @@ export function createProjectiles({ scene, state } = {}) {
   }
 
   // --- Pre-allocated Projectile Pool (zero runtime allocations) ---
-  const pool = new Array(MAX_PROJECTILES);
-  const freeStack = new Array(MAX_PROJECTILES);
+  const pool = new Array(maxPool);
+  const freeStack = new Array(maxPool);
   const activeList = [];
   // Reusable snapshot returned by getActive() so callers can safely call deactivate(p) mid-loop
   const viewList = [];
   let viewDirty = false;
+  // Carries un-dealt damage if a still-in-combat shot is ever evicted under mobile pool saturation
+  let overflowDamageBank = 0;
+  let spawnSeq = 0;
 
-  for (let i = 0; i < MAX_PROJECTILES; i++) {
+  for (let i = 0; i < maxPool; i++) {
     const proj = {
       id: i,
       active: false,
@@ -517,10 +545,11 @@ export function createProjectiles({ scene, state } = {}) {
       _baseScale: 1,
       _baseAoe: 0,
       _haloColorHex: DEFAULT_COLORS[TYPE_BULLET],
+      _spawnSeq: 0,
       _activeIdx: -1,
     };
     pool[i] = proj;
-    freeStack[MAX_PROJECTILES - 1 - i] = proj;
+    freeStack[maxPool - 1 - i] = proj;
   }
 
   // Pre-allocated scratch math objects (zero per-frame GC)
@@ -593,14 +622,27 @@ export function createProjectiles({ scene, state } = {}) {
     if (freeStack.length > 0) {
       return freeStack.pop();
     }
-    // Pool saturated (350/350): recycle oldest active projectile so fresh shots always appear
-    let oldest = activeList[0];
-    for (let i = 1; i < activeList.length; i++) {
-      if (activeList[i].age > oldest.age) {
-        oldest = activeList[i];
+    // Pool saturated: prefer recycling farthest bullet past active combat (z < -42),
+    // else true oldest active slot (highest age, breaking ties by lowest monotonic _spawnSeq).
+    let victim = activeList[0];
+    let farVictim = null;
+    for (let i = 0; i < activeList.length; i++) {
+      const c = activeList[i];
+      if (c.z < -42) {
+        if (!farVictim || c.z < farVictim.z) {
+          farVictim = c;
+        }
+      }
+      if (c.age > victim.age || (c.age === victim.age && c._spawnSeq < victim._spawnSeq)) {
+        victim = c;
       }
     }
-    removeFromActive(oldest);
+    const chosen = farVictim || victim;
+    // Preserve total DPS if a fresh un-hit combat-zone shot had to be evicted early on mobile
+    if (!farVictim && chosen.hitIds.size === 0 && chosen.damage > 0) {
+      overflowDamageBank = Math.min(overflowDamageBank + chosen.damage, chosen.damage * 40);
+    }
+    removeFromActive(chosen);
     return freeStack.pop();
   }
 
@@ -623,7 +665,12 @@ export function createProjectiles({ scene, state } = {}) {
     const vx = Number.isFinite(desc.vx) ? desc.vx : 0;
     const vy = Number.isFinite(desc.vy) ? desc.vy : 0;
 
-    const baseDamage = Number.isFinite(desc.damage) ? desc.damage : 10;
+    let baseDamage = Number.isFinite(desc.damage) ? desc.damage : 10;
+    if (overflowDamageBank > 0 && baseDamage > 0) {
+      const bonus = Math.min(overflowDamageBank, baseDamage * 2);
+      baseDamage += bonus;
+      overflowDamageBank -= bonus;
+    }
     const baseRadius =
       Number.isFinite(desc.radius) && desc.radius > 0
         ? desc.radius
@@ -670,6 +717,7 @@ export function createProjectiles({ scene, state } = {}) {
     p._baseRadius = baseRadius;
     p._baseScale = baseScale;
     p._baseAoe = baseAoe;
+    p._spawnSeq = ++spawnSeq;
 
     const isGiantActive = Boolean((state && state.giantBulletsTimer > 0) || desc.giant);
     if (isGiantActive) {
@@ -927,6 +975,8 @@ export function createProjectiles({ scene, state } = {}) {
     }
     viewList.length = 0;
     viewDirty = false;
+    overflowDamageBank = 0;
+    spawnSeq = 0;
 
     for (let i = 0; i < allMeshes.length; i++) {
       allMeshes[i].count = 0;
@@ -954,7 +1004,8 @@ export function createProjectiles({ scene, state } = {}) {
     deactivate,
     reset,
     getCount: () => activeList.length,
-    maxPool: MAX_PROJECTILES,
+    maxPool,
+    isMobile,
     group,
     dispose,
   };

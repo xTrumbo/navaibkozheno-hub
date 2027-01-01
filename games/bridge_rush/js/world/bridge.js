@@ -59,21 +59,21 @@ const THEMES = {
     steelSecondary: 0x2e3440, // Dark machined gunmetal trusses, collars & bolts
     railColor: 0x465061, // Brushed industrial gunmetal guardrails
     cableColor: 0x5c687a, // Weathered galvanized suspension cables
-    deckSlabColor: 0x232934,
-    concretePierColor: 0x4c5666,
-    oceanColor: 0x10406b, // Rich dark-navy coastal sea (#0C355C..#134878)
-    oceanEmissive: 0x051a30,
-    oceanEmissiveIntensity: 0.22,
-    oceanRoughness: 0.44,
-    oceanMetalness: 0.08,
+    deckSlabColor: 0x282f3c,
+    concretePierColor: 0x545f72, // Tuned for MeshLambertMaterial (no PMREM IBL)
+    oceanColor: 0x134a78, // Rich dark-navy coastal sea (#0C355C..#134878)
+    oceanEmissive: 0x06203a,
+    oceanEmissiveIntensity: 0.28,
     shimmerColor: 0x6ea6cc,
     shimmerOpacity: 0.16,
     foamColor: 0x9cbdd4,
     foamOpacity: 0.34,
-    cloudColor: 0xb4c6da, // Grounded coastal clouds (no blinding pure white)
-    cloudEmissive: 0x2f4866,
-    cloudEmissiveIntensity: 0.12,
-    islandColors: [0x1c4a48, 0x225757, 0x2b616b, 0x36697d],
+    cloudColor: 0xb6c8dc, // Grounded coastal clouds (no blinding pure white)
+    cloudEmissive: 0x334d6c,
+    cloudEmissiveIntensity: 0.16,
+    islandColors: [0x1f5250, 0x266060, 0x2f6a74, 0x3b7388],
+    islandEmissive: 0x091a21,
+    islandEmissiveIntensity: 0.14,
     lightPalette: [0xdcc288, 0xc9964e, 0xc93b44], // Warm grounded streetlamps & crimson beacons
     streakPalette: [0x92d4e8, 0x3ab8d4, 0xd4b26a],
     chevronColor: 0x5ec6db,
@@ -118,21 +118,21 @@ const THEMES = {
     steelSecondary: 0x2c2833, // Dark iron-slate trusses & collars
     railColor: 0x473f4a,
     cableColor: 0x665c63,
-    deckSlabColor: 0x242029,
-    concretePierColor: 0x4a424c,
-    oceanColor: 0x102d4d, // Deep dusky coastal navy
-    oceanEmissive: 0x1a101e,
-    oceanEmissiveIntensity: 0.24,
-    oceanRoughness: 0.40,
-    oceanMetalness: 0.12,
+    deckSlabColor: 0x29242f,
+    concretePierColor: 0x524956,
+    oceanColor: 0x133559, // Deep dusky coastal navy
+    oceanEmissive: 0x1e1324,
+    oceanEmissiveIntensity: 0.30,
     shimmerColor: 0xb88b6e,
     shimmerOpacity: 0.18,
     foamColor: 0xa68c80,
     foamOpacity: 0.28,
-    cloudColor: 0xa37869,
-    cloudEmissive: 0x4a2733,
-    cloudEmissiveIntensity: 0.16,
-    islandColors: [0x2a2038, 0x382842, 0x473049, 0x593a50],
+    cloudColor: 0xa67c6c,
+    cloudEmissive: 0x522b38,
+    cloudEmissiveIntensity: 0.20,
+    islandColors: [0x2e233e, 0x3d2c49, 0x4e3550, 0x614058],
+    islandEmissive: 0x17101e,
+    islandEmissiveIntensity: 0.16,
     lightPalette: [0xd9a85b, 0xcc7b39, 0xc7403a],
     streakPalette: [0xd6ab6b, 0xc97b42, 0x9cb3c9],
     chevronColor: 0xcf9b53,
@@ -177,21 +177,21 @@ const THEMES = {
     steelSecondary: 0x2b3246, // Machined dark gunmetal
     railColor: 0x262d40,
     cableColor: 0x3f4a69,
-    deckSlabColor: 0x111422,
-    concretePierColor: 0x1c2033,
-    oceanColor: 0x081933, // Deep nocturnal navy
-    oceanEmissive: 0x080a1f,
-    oceanEmissiveIntensity: 0.28,
-    oceanRoughness: 0.36,
-    oceanMetalness: 0.18,
+    deckSlabColor: 0x141828,
+    concretePierColor: 0x22273d,
+    oceanColor: 0x0a2040, // Deep nocturnal navy
+    oceanEmissive: 0x0a0d26,
+    oceanEmissiveIntensity: 0.34,
     shimmerColor: 0x1e8ca6,
     shimmerOpacity: 0.18,
     foamColor: 0x2c6f8c,
     foamOpacity: 0.24,
-    cloudColor: 0x1e223b,
-    cloudEmissive: 0x1f1238,
-    cloudEmissiveIntensity: 0.24,
-    islandColors: [0x0d1226, 0x131933, 0x1a2040, 0x23284d],
+    cloudColor: 0x222744,
+    cloudEmissive: 0x241542,
+    cloudEmissiveIntensity: 0.28,
+    islandColors: [0x10162e, 0x171e3d, 0x1f264c, 0x29305c],
+    islandEmissive: 0x080b1c,
+    islandEmissiveIntensity: 0.20,
     lightPalette: [0x1dc4dc, 0xc73c92, 0xd48e2a],
     streakPalette: [0x1ec8de, 0xc93e94, 0xa8de24],
     chevronColor: 0x1dbcd4,
@@ -228,6 +228,14 @@ const THEMES = {
     },
   },
 };
+
+function isMobilePerf() {
+  return Boolean(
+    typeof window !== 'undefined' &&
+    window.__BR_PERF__ &&
+    window.__BR_PERF__.isMobile
+  );
+}
 
 function resolveThemeId(levelOrKey) {
   if (typeof levelOrKey === 'string') {
@@ -907,6 +915,10 @@ function segmentMatrix(ax, ay, az, bx, by, bz, radius) {
 }
 
 export function createBridge({ scene, state } = {}) {
+  const isMobile = isMobilePerf();
+  const allowShadows = !isMobile;
+  const texAniso = isMobile ? 2 : 4;
+
   const group = new THREE.Group();
   group.name = 'BridgeWorld';
 
@@ -917,13 +929,17 @@ export function createBridge({ scene, state } = {}) {
 
   const trackGeo = (g) => { geometries.push(g); return g; };
   const trackMat = (m) => { materials.push(m); return m; };
-  const trackTex = (t) => { textures.push(t); return t; };
+  const trackTex = (t) => {
+    if (t && t.anisotropy > texAniso) t.anisotropy = texAniso;
+    textures.push(t);
+    return t;
+  };
 
-  // --- Shared primitive geometries ---
+  // --- Shared primitive geometries (leaner facets on mobile) ---
   const unitBoxGeo = trackGeo(new THREE.BoxGeometry(1, 1, 1));
-  const unitCylGeo = trackGeo(new THREE.CylinderGeometry(1, 1, 1, 6, 1, true));
-  const unitSphereGeo = trackGeo(new THREE.IcosahedronGeometry(1, 1));
-  const unitConeGeo = trackGeo(new THREE.ConeGeometry(1, 1, 7));
+  const unitCylGeo = trackGeo(new THREE.CylinderGeometry(1, 1, 1, isMobile ? 4 : 6, 1, true));
+  const unitSphereGeo = trackGeo(new THREE.IcosahedronGeometry(1, isMobile ? 0 : 1));
+  const unitConeGeo = trackGeo(new THREE.ConeGeometry(1, 1, isMobile ? 6 : 7));
 
   // --- Theme-cached procedural textures ---
   const roadTextures = {
@@ -945,7 +961,7 @@ export function createBridge({ scene, state } = {}) {
   const chevronOverlayTex = trackTex(createChevronOverlayTexture());
   const overdriveTrimTex = trackTex(createOverdriveTrimTexture());
   const oceanAlbedoTex = trackTex(createOceanAlbedoTexture());
-  const oceanNormalTex = trackTex(createOceanNormalTexture());
+  const oceanNormalTex = isMobile ? null : trackTex(createOceanNormalTexture());
   const waterShimmerTex = trackTex(createWaterShimmerTexture());
   const foamRingTex = trackTex(createFoamRingTexture());
   const starfieldTex = trackTex(createStarfieldTexture());
@@ -962,7 +978,7 @@ export function createBridge({ scene, state } = {}) {
   const roadMesh = new THREE.Mesh(roadGeo, roadMat);
   roadMesh.rotation.x = -Math.PI / 2;
   roadMesh.position.set(0, 0.0, DECK_CENTER_Z);
-  roadMesh.receiveShadow = true;
+  roadMesh.receiveShadow = allowShadows;
   roadMesh.name = 'BridgeRoadDeck';
   group.add(roadMesh);
 
@@ -982,16 +998,14 @@ export function createBridge({ scene, state } = {}) {
   chevronOverlayMesh.name = 'SpeedBoostChevrons';
   group.add(chevronOverlayMesh);
 
-  // Solid dark structural deck slab underneath road (y = -0.02 down to -1.16)
+  // Solid dark concrete deck slab underneath road (lightweight Lambert)
   const slabGeo = trackGeo(new THREE.BoxGeometry(11.6, 1.14, DECK_LENGTH));
-  const slabMat = trackMat(new THREE.MeshStandardMaterial({
+  const slabMat = trackMat(new THREE.MeshLambertMaterial({
     color: THEMES[1].deckSlabColor,
-    roughness: 0.88,
-    metalness: 0.10,
   }));
   const slabMesh = new THREE.Mesh(slabGeo, slabMat);
   slabMesh.position.set(0, -0.59, DECK_CENTER_Z);
-  slabMesh.receiveShadow = true;
+  slabMesh.receiveShadow = allowShadows;
   group.add(slabMesh);
 
   // Left & Right Grounded Striped Curbs flush along x = ±5.21 (playable road stays open [-5, +5])
@@ -1006,7 +1020,7 @@ export function createBridge({ scene, state } = {}) {
   const curbMesh = buildInstancedMesh(curbGeo, curbMat, [
     { matrix: boxMatrix(-5.21, 0.14, DECK_CENTER_Z, 1, 1, 1) },
     { matrix: boxMatrix(5.21, 0.14, DECK_CENTER_Z, 1, 1, 1) },
-  ], { receiveShadow: true });
+  ], { receiveShadow: allowShadows });
   group.add(curbMesh);
 
   // Continuous horizontal steel guardrails + outer fascia I-beam girders (1 draw call)
@@ -1023,7 +1037,7 @@ export function createBridge({ scene, state } = {}) {
     continuousRailItems.push({ matrix: boxMatrix(side * 5.52, 0.62, DECK_CENTER_Z, 0.11, 0.11, DECK_LENGTH) });
     continuousRailItems.push({ matrix: boxMatrix(side * 5.88, -0.35, DECK_CENTER_Z, 0.24, 0.54, DECK_LENGTH) });
   }
-  const continuousRailsMesh = buildInstancedMesh(unitBoxGeo, railMat, continuousRailItems, { receiveShadow: true });
+  const continuousRailsMesh = buildInstancedMesh(unitBoxGeo, railMat, continuousRailItems, { receiveShadow: allowShadows });
   group.add(continuousRailsMesh);
 
   // Controlled Pulsing Acid-Lime / Cyan Overdrive Trim Rails (NormalBlending, max opacity 0.42)
@@ -1235,10 +1249,8 @@ export function createBridge({ scene, state } = {}) {
     emissive: new THREE.Color(0x000000),
     emissiveIntensity: 0.0,
   }));
-  const concretePierMat = trackMat(new THREE.MeshStandardMaterial({
+  const concretePierMat = trackMat(new THREE.MeshLambertMaterial({
     color: THEMES[1].concretePierColor,
-    roughness: 0.90,
-    metalness: 0.04,
   }));
   const cableMat = trackMat(new THREE.MeshStandardMaterial({
     color: THEMES[1].cableColor,
@@ -1250,8 +1262,8 @@ export function createBridge({ scene, state } = {}) {
     toneMapped: true,
   }));
 
-  const primarySteelMesh = buildInstancedMesh(unitBoxGeo, primarySteelMat, primarySteelItems, { receiveShadow: true });
-  const secondarySteelMesh = buildInstancedMesh(unitBoxGeo, secondarySteelMat, secondarySteelItems, { receiveShadow: true });
+  const primarySteelMesh = buildInstancedMesh(unitBoxGeo, primarySteelMat, primarySteelItems, { receiveShadow: allowShadows });
+  const secondarySteelMesh = buildInstancedMesh(unitBoxGeo, secondarySteelMat, secondarySteelItems, { receiveShadow: allowShadows });
   const concretePierMesh = buildInstancedMesh(unitBoxGeo, concretePierMat, concretePierItems);
   const cableMesh = buildInstancedMesh(unitCylGeo, cableMat, cableItems);
   const lightMesh = buildInstancedMesh(unitBoxGeo, lightMat, lightItems);
@@ -1341,16 +1353,17 @@ export function createBridge({ scene, state } = {}) {
   // 3. DEEP DARK-NAVY COASTAL OCEAN & SUBTLE WAVE RIPPLE LAYER (y = -5.5)
   // =========================================================================
   const oceanGeo = trackGeo(new THREE.PlaneGeometry(440, 310));
-  const oceanMat = trackMat(new THREE.MeshStandardMaterial({
+  const oceanMatOpts = {
     color: THEMES[1].oceanColor,
     map: oceanAlbedoTex,
-    normalMap: oceanNormalTex,
-    normalScale: new THREE.Vector2(0.46, 0.46),
-    roughness: THEMES[1].oceanRoughness,
-    metalness: THEMES[1].oceanMetalness,
     emissive: new THREE.Color(THEMES[1].oceanEmissive),
     emissiveIntensity: THEMES[1].oceanEmissiveIntensity,
-  }));
+  };
+  if (oceanNormalTex) {
+    oceanMatOpts.normalMap = oceanNormalTex;
+    oceanMatOpts.normalScale = new THREE.Vector2(0.42, 0.42);
+  }
+  const oceanMat = trackMat(new THREE.MeshLambertMaterial(oceanMatOpts));
   const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
   oceanMesh.rotation.x = -Math.PI / 2;
   oceanMesh.position.set(0, OCEAN_Y, -62);
@@ -1434,12 +1447,10 @@ export function createBridge({ scene, state } = {}) {
     }
   }
 
-  const cloudMat = trackMat(new THREE.MeshStandardMaterial({
+  const cloudMat = trackMat(new THREE.MeshLambertMaterial({
     color: THEMES[1].cloudColor,
     emissive: new THREE.Color(THEMES[1].cloudEmissive),
     emissiveIntensity: THEMES[1].cloudEmissiveIntensity,
-    roughness: 0.94,
-    metalness: 0.0,
     flatShading: true,
   }));
   const cloudMesh = buildInstancedMesh(unitSphereGeo, cloudMat, cloudPuffItems);
@@ -1477,10 +1488,10 @@ export function createBridge({ scene, state } = {}) {
     islandFoamMeta.push({ baseX: ix, baseZ: iz, scale: rad * 2.25, phase: i * 0.9 });
   }
 
-  const islandMat = trackMat(new THREE.MeshStandardMaterial({
+  const islandMat = trackMat(new THREE.MeshLambertMaterial({
     color: 0xffffff,
-    roughness: 0.94,
-    metalness: 0.04,
+    emissive: new THREE.Color(THEMES[1].islandEmissive),
+    emissiveIntensity: THEMES[1].islandEmissiveIntensity,
     flatShading: true,
   }));
   const islandMesh = new THREE.InstancedMesh(unitConeGeo, islandMat, islandMeta.length);
@@ -1517,7 +1528,7 @@ export function createBridge({ scene, state } = {}) {
   group.add(sunMesh);
 
   // Subtle nocturnal stars (only visible on Level 3+ Cyber Night; lets scene.js SkyDome shine)
-  const starsGeo = trackGeo(new THREE.SphereGeometry(185, 20, 14));
+  const starsGeo = trackGeo(new THREE.SphereGeometry(185, isMobile ? 12 : 20, isMobile ? 8 : 14));
   const starsMat = trackMat(new THREE.MeshBasicMaterial({
     map: starfieldTex,
     side: THREE.BackSide,
@@ -1546,6 +1557,7 @@ export function createBridge({ scene, state } = {}) {
   let streakScrollDist = 0;
   let trimScrollDist = 0;
   let elapsed = 0;
+  let ambientFrame = 0;
   let driveBlend = 0; // Smooth 0..1 intensity (0=normal, 0.72=Drive 1, 1.0=Turbo/Frenzy)
   let lastDriveColorBucket = -1;
   let currentThemeId = 1;
@@ -1770,12 +1782,12 @@ export function createBridge({ scene, state } = {}) {
     shimmerMat.opacity = currentTheme.shimmerOpacity + driveBlend * 0.04;
   }
 
-  function applyScrollTransforms() {
+  function applyScrollTransforms(forceAmbient = false) {
     const baseSpeed = state && Number.isFinite(state.speed) ? state.speed : DEFAULT_SPEED;
     const speedRatio = Math.max(0.4, Math.min(2.2, baseSpeed / DEFAULT_SPEED));
     const beat = 0.5 + 0.5 * Math.sin(elapsed * Math.PI * 2 * BEAT_HZ);
 
-    // 1. Road, Speed Chevrons & Curb textures scrolling cleanly
+    // 1. Road, Speed Chevrons & Curb textures scrolling cleanly every frame
     const roadOffset = ((scrollDist / ROAD_TILE_LEN) % 1 + 1) % 1;
     const curbOffset = ((scrollDist / CURB_TILE_LEN) % 1 + 1) % 1;
     const chevronOffset = ((chevronScrollDist / CHEVRON_TILE_LEN) % 1 + 1) % 1;
@@ -1783,7 +1795,7 @@ export function createBridge({ scene, state } = {}) {
     curbTextures[currentThemeId].offset.y = curbOffset;
     chevronOverlayTex.offset.y = chevronOffset;
 
-    // 2. Entire 5-bay suspension superstructure wraps seamlessly every 48m
+    // 2. Entire 5-bay suspension superstructure wraps seamlessly every 48m every frame
     const bayZ = ((scrollDist % BAY_LEN) + BAY_LEN) % BAY_LEN;
     bayGroup.position.z = bayZ;
 
@@ -1795,8 +1807,10 @@ export function createBridge({ scene, state } = {}) {
     oceanAlbedoTex.offset.y = (((scrollDist * 0.88) / oceanTileZ) % 1 + 1) % 1;
     oceanAlbedoTex.offset.x = Math.sin(elapsed * 0.35) * 0.04;
 
-    oceanNormalTex.offset.y = (((scrollDist * 0.94 + elapsed * 1.1) / oceanTileZ) % 1 + 1) % 1;
-    oceanNormalTex.offset.x = ((elapsed * 0.025) % 1 + 1) % 1;
+    if (oceanNormalTex) {
+      oceanNormalTex.offset.y = (((scrollDist * 0.94 + elapsed * 1.1) / oceanTileZ) % 1 + 1) % 1;
+      oceanNormalTex.offset.x = ((elapsed * 0.025) % 1 + 1) % 1;
+    }
 
     const shimmerTileZ = 310 / 12;
     waterShimmerTex.offset.y = (((scrollDist * (1.05 + driveBlend * 0.22) + elapsed * 1.6) / shimmerTileZ) % 1 + 1) % 1;
@@ -1815,11 +1829,14 @@ export function createBridge({ scene, state } = {}) {
       starsMesh.rotation.y = elapsed * 0.008;
     }
 
-    // 5. Overdrive trim & emissive sheen + foam, coastal islands & clouds
+    // 5. Overdrive trim & emissive sheen (every frame) + distant ambient instances (every 3rd frame on mobile)
     applyOverdriveVisuals(beat);
-    updatePierFoamInstances(elapsed);
-    updateIslandInstances(scrollDist, elapsed);
-    updateCloudInstances(scrollDist, elapsed);
+    const mobileThrottle = isMobile || isMobilePerf();
+    if (forceAmbient || !mobileThrottle || (ambientFrame % 3 === 0)) {
+      updatePierFoamInstances(elapsed);
+      updateIslandInstances(scrollDist, elapsed);
+      updateCloudInstances(scrollDist, elapsed);
+    }
   }
 
   function setTheme(level = 1) {
@@ -1853,12 +1870,10 @@ export function createBridge({ scene, state } = {}) {
     slabMat.color.setHex(theme.deckSlabColor);
     concretePierMat.color.setHex(theme.concretePierColor);
 
-    // Deep coastal ocean & subtle ripple materials
+    // Deep coastal ocean & subtle ripple materials (MeshLambertMaterial)
     oceanMat.color.setHex(theme.oceanColor);
     oceanMat.emissive.setHex(theme.oceanEmissive);
     oceanMat.emissiveIntensity = theme.oceanEmissiveIntensity;
-    oceanMat.roughness = theme.oceanRoughness;
-    oceanMat.metalness = theme.oceanMetalness;
 
     shimmerMat.color.setHex(theme.shimmerColor);
     shimmerMat.opacity = theme.shimmerOpacity;
@@ -1868,10 +1883,13 @@ export function createBridge({ scene, state } = {}) {
     islandFoamMat.color.setHex(theme.foamColor);
     islandFoamMat.opacity = theme.foamOpacity * 0.65;
 
-    // Clouds & coastal silhouettes
+    // Clouds & coastal silhouettes (MeshLambertMaterial)
     cloudMat.color.setHex(theme.cloudColor);
     cloudMat.emissive.setHex(theme.cloudEmissive);
     cloudMat.emissiveIntensity = theme.cloudEmissiveIntensity;
+
+    islandMat.emissive.setHex(theme.islandEmissive);
+    islandMat.emissiveIntensity = theme.islandEmissiveIntensity;
 
     for (let i = 0; i < islandMeta.length; i++) {
       const paletteHex = theme.islandColors[islandMeta[i].colIdx % theme.islandColors.length];
@@ -1903,7 +1921,7 @@ export function createBridge({ scene, state } = {}) {
       }
     }
 
-    applyScrollTransforms();
+    applyScrollTransforms(true);
   }
 
   function update(dt) {
@@ -1935,12 +1953,13 @@ export function createBridge({ scene, state } = {}) {
     if (driveBlend < 0.002 && targetDrive === 0) driveBlend = 0;
 
     elapsed += safeDt;
+    ambientFrame++;
     scrollDist += moveSpeed * safeDt;
     chevronScrollDist += moveSpeed * (1.28 + driveBlend * 0.72) * safeDt;
     streakScrollDist += moveSpeed * (1.0 + driveBlend * 0.65) * safeDt;
     trimScrollDist += moveSpeed * (2.4 + driveBlend * 1.2) * safeDt;
 
-    applyScrollTransforms();
+    applyScrollTransforms(false);
   }
 
   function reset() {
@@ -1949,6 +1968,7 @@ export function createBridge({ scene, state } = {}) {
     streakScrollDist = 0;
     trimScrollDist = 0;
     elapsed = 0;
+    ambientFrame = 0;
     driveBlend = 0;
     lastDriveColorBucket = -1;
     const lvl = state && typeof state.level === 'number' ? state.level : 1;

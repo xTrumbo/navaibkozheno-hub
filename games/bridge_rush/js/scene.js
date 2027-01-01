@@ -1,5 +1,74 @@
-// Bridge Rush — Three.js Scene, Sunlit Sky, Lighting, Responsive Camera, Shake & Hit-Stop
+// Bridge Rush — Three.js Scene, Sunlit Sky, Lighting, Responsive Camera, Mobile Perf Governor, Shake & Hit-Stop
 import * as THREE from '../vendor/three.module.min.js';
+
+const MOBILE_DPR_STEPS = [1.25, 1.0, 0.85];
+const DESKTOP_MAX_DPR = 2;
+const LOW_FPS_THRESHOLD = 45;
+const LOW_FPS_HOLD_SEC = 1.2;
+const HIGH_FPS_THRESHOLD = 57;
+const HIGH_FPS_HOLD_SEC = 3.5;
+
+export function detectPerfProfile() {
+  const hasWindow = typeof window !== 'undefined';
+  const hasNavigator = typeof navigator !== 'undefined';
+
+  // Explicit URL override (?quality=mobile | ?quality=desktop)
+  let qualityOverride = null;
+  if (hasWindow && window.location && typeof window.location.search === 'string') {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const q = (params.get('quality') || '').trim().toLowerCase();
+      if (q === 'mobile') qualityOverride = true;
+      else if (q === 'desktop') qualityOverride = false;
+    } catch {
+      // ignore malformed URL query
+    }
+  }
+
+  let isMobile = false;
+  if (qualityOverride !== null) {
+    isMobile = qualityOverride;
+  } else {
+    const tgPlatform = (
+      (hasWindow &&
+        window.Telegram &&
+        window.Telegram.WebApp &&
+        window.Telegram.WebApp.platform) ||
+      ''
+    )
+      .toString()
+      .trim()
+      .toLowerCase();
+    const isTgMobile = tgPlatform === 'android' || tgPlatform === 'ios';
+
+    const ua =
+      hasNavigator && typeof navigator.userAgent === 'string'
+        ? navigator.userAgent
+        : '';
+    const isMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+
+    const maxTouchPoints =
+      hasNavigator && Number.isFinite(navigator.maxTouchPoints)
+        ? navigator.maxTouchPoints
+        : 0;
+    const minDim = hasWindow
+      ? Math.min(window.innerWidth || 0, window.innerHeight || 0)
+      : 0;
+    const isTouchCompact = maxTouchPoints > 0 && minDim > 0 && minDim <= 900;
+
+    isMobile = isTgMobile || isMobileUa || isTouchCompact;
+  }
+
+  const tier = isMobile ? 'mobile' : 'desktop';
+  const profile = { isMobile, tier };
+  if (hasWindow) {
+    window.__BR_PERF__ = profile;
+  }
+  return profile;
+}
+
+// Populate window.__BR_PERF__ immediately at module load so sibling modules can read it anytime
+detectPerfProfile();
 
 const THEMES = {
   // Level 1 (default): Grounded rich coastal day — strong 3D contrast, zero blinding haze
@@ -15,14 +84,19 @@ const THEMES = {
     skySun: 0xdcc5a0,
     sunColor: 0xfff1dc,
     sunIntensity: 1.55,
+    mobileSunIntensity: 1.65,
     hemiSky: 0x6ea6d4,
     hemiGround: 0x1e2b3d,
     hemiIntensity: 0.52,
+    mobileHemiSky: 0x7cb6e4,
+    mobileHemiGround: 0x273850,
+    mobileHemiIntensity: 0.78,
     rimColor: 0x6bb0d8,
     rimIntensity: 0.35,
     frontFillColor: 0xdcebff,
     frontFillIntensity: 0.38,
     envIntensity: 0.55,
+    mobileEnvIntensity: 0.68,
     exposure: 0.86,
   },
   // Level 2: Rich moody golden-dusk indigo / burnt-amber sunset (zero yellow washout)
@@ -38,14 +112,19 @@ const THEMES = {
     skySun: 0xd98a52,
     sunColor: 0xffc68f,
     sunIntensity: 1.4,
+    mobileSunIntensity: 1.52,
     hemiSky: 0x8f6b7d,
     hemiGround: 0x181326,
     hemiIntensity: 0.46,
+    mobileHemiSky: 0xa68295,
+    mobileHemiGround: 0x241d38,
+    mobileHemiIntensity: 0.74,
     rimColor: 0x4b9cc2,
     rimIntensity: 0.34,
     frontFillColor: 0xdcc8d8,
     frontFillIntensity: 0.48,
     envIntensity: 0.58,
+    mobileEnvIntensity: 0.74,
     exposure: 0.84,
   },
   // Level 3+: Deep dark obsidian Cyber Night — controlled moody rim so neons pop cleanly
@@ -61,14 +140,19 @@ const THEMES = {
     skySun: 0x7a2b6d,
     sunColor: 0xc8daf0,
     sunIntensity: 1.25,
+    mobileSunIntensity: 1.42,
     hemiSky: 0x355c82,
     hemiGround: 0x0d0b1a,
     hemiIntensity: 0.44,
+    mobileHemiSky: 0x5c8ab8,
+    mobileHemiGround: 0x1c1833,
+    mobileHemiIntensity: 0.76,
     rimColor: 0xb03a8c,
     rimIntensity: 0.42,
     frontFillColor: 0x9ec8f5,
     frontFillIntensity: 0.58,
     envIntensity: 0.72,
+    mobileEnvIntensity: 0.88,
     exposure: 0.86,
   },
 };
@@ -119,20 +203,40 @@ void main() {
 `;
 
 export function createScene(containerEl, events) {
+  const perfProfile = detectPerfProfile();
+  const isMobile = perfProfile.isMobile;
+  const perfTier = perfProfile.tier;
   const defaultTheme = THEMES[1];
+
+  // Dynamic DPR Governor state (mobile: 1.25 -> 1.0 -> 0.85, desktop: capped at 2)
+  let dprStepIndex = 0;
+  let currentDprCap = isMobile ? MOBILE_DPR_STEPS[0] : DESKTOP_MAX_DPR;
+  let lowFpsAccum = 0;
+  let highFpsAccum = 0;
+
+  function getEffectivePixelRatio() {
+    const nativeDpr =
+      typeof window !== 'undefined' && Number.isFinite(window.devicePixelRatio) && window.devicePixelRatio > 0
+        ? window.devicePixelRatio
+        : 1;
+    return Math.min(nativeDpr, currentDprCap);
+  }
 
   // --- Renderer ---
   const renderer = new THREE.WebGLRenderer({
-    antialias: true,
+    antialias: !isMobile,
     powerPreference: 'high-performance',
+    precision: isMobile ? 'mediump' : 'highp',
     alpha: false,
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(getEffectivePixelRatio());
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = defaultTheme.exposure;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = !isMobile;
+  if (!isMobile) {
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+  }
 
   const canvas = renderer.domElement;
   canvas.style.display = 'block';
@@ -162,7 +266,11 @@ export function createScene(containerEl, events) {
     uSunColor: { value: new THREE.Color(defaultTheme.skySun) },
     uSunDir: { value: new THREE.Vector3(0.42, 0.28, -0.86).normalize() },
   };
-  const skyGeo = new THREE.SphereGeometry(240, 32, 20);
+  const skyGeo = new THREE.SphereGeometry(
+    240,
+    isMobile ? 16 : 24,
+    isMobile ? 12 : 16
+  );
   const skyMat = new THREE.ShaderMaterial({
     vertexShader: SKY_VERTEX_SHADER,
     fragmentShader: SKY_FRAGMENT_SHADER,
@@ -251,41 +359,41 @@ export function createScene(containerEl, events) {
   if (envRenderTarget && envRenderTarget.texture) {
     scene.environment = envRenderTarget.texture;
   }
-  scene.environmentIntensity = defaultTheme.envIntensity;
+  scene.environmentIntensity = isMobile
+    ? defaultTheme.mobileEnvIntensity
+    : defaultTheme.envIntensity;
 
   // --- Lighting ---
   const hemiLight = new THREE.HemisphereLight(
-    defaultTheme.hemiSky,
-    defaultTheme.hemiGround,
-    defaultTheme.hemiIntensity
+    isMobile ? defaultTheme.mobileHemiSky : defaultTheme.hemiSky,
+    isMobile ? defaultTheme.mobileHemiGround : defaultTheme.hemiGround,
+    isMobile ? defaultTheme.mobileHemiIntensity : defaultTheme.hemiIntensity
   );
   hemiLight.position.set(0, 30, 0);
   scene.add(hemiLight);
 
   // Warm key sunlight positioned forward-right so front faces of enemies/gates/tires
-  // are brightly sunlit while casting crisp angled shadows across bridge (z = -60..15).
+  // are brightly sunlit. Zero shadow pass on mobile; 1024 PCFShadowMap on desktop.
   const sunLight = new THREE.DirectionalLight(
     defaultTheme.sunColor,
-    defaultTheme.sunIntensity
+    isMobile ? defaultTheme.mobileSunIntensity : defaultTheme.sunIntensity
   );
   sunLight.position.set(20, 40, 2);
   sunLight.target.position.set(0, 0, -22.5);
-  sunLight.castShadow = true;
+  sunLight.castShadow = !isMobile;
 
-  const shadowMapRes =
-    renderer.capabilities && renderer.capabilities.maxTextureSize >= 2048
-      ? 2048
-      : 1024;
-  sunLight.shadow.mapSize.set(shadowMapRes, shadowMapRes);
-  sunLight.shadow.camera.left = -34;
-  sunLight.shadow.camera.right = 34;
-  sunLight.shadow.camera.top = 36;
-  sunLight.shadow.camera.bottom = -30;
-  sunLight.shadow.camera.near = 5;
-  sunLight.shadow.camera.far = 115;
-  sunLight.shadow.bias = -0.0004;
-  sunLight.shadow.normalBias = 0.035;
-  sunLight.shadow.camera.updateProjectionMatrix();
+  if (!isMobile) {
+    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.shadow.camera.left = -34;
+    sunLight.shadow.camera.right = 34;
+    sunLight.shadow.camera.top = 36;
+    sunLight.shadow.camera.bottom = -30;
+    sunLight.shadow.camera.near = 5;
+    sunLight.shadow.camera.far = 115;
+    sunLight.shadow.bias = -0.0005;
+    sunLight.shadow.normalBias = 0.04;
+    sunLight.shadow.camera.updateProjectionMatrix();
+  }
 
   scene.add(sunLight);
   scene.add(sunLight.target);
@@ -298,17 +406,20 @@ export function createScene(containerEl, events) {
   rimLight.position.set(-16, 14, -36);
   scene.add(rimLight);
 
-  // Gentle camera-side front-fill light (no shadow) so +Z boss/enemy armor bevels,
-  // buzzsaw teeth, and chrome fangs stay clearly readable under grounded 0.86 exposure.
-  const frontFillLight = new THREE.DirectionalLight(
-    defaultTheme.frontFillColor,
-    defaultTheme.frontFillIntensity
-  );
-  frontFillLight.position.set(-10, 14, 24);
-  frontFillLight.target.position.set(0, 1.5, -18);
-  frontFillLight.castShadow = false;
-  scene.add(frontFillLight);
-  scene.add(frontFillLight.target);
+  // Desktop-only camera-side front-fill light (disabled on mobile to save per-pixel PBR ALU;
+  // compensated on mobile by boosted hemiLight + PMREM envIntensity).
+  let frontFillLight = null;
+  if (!isMobile) {
+    frontFillLight = new THREE.DirectionalLight(
+      defaultTheme.frontFillColor,
+      defaultTheme.frontFillIntensity
+    );
+    frontFillLight.position.set(-10, 14, 24);
+    frontFillLight.target.position.set(0, 1.5, -18);
+    frontFillLight.castShadow = false;
+    scene.add(frontFillLight);
+    scene.add(frontFillLight.target);
+  }
 
   // --- Camera Rig ---
   const BASE_CAM_Y = 10.5;
@@ -356,7 +467,9 @@ export function createScene(containerEl, events) {
 
   // --- Warm-Flash Exposure Kick on Big Hits ---
   let baseExposure = defaultTheme.exposure;
-  let baseSunIntensity = defaultTheme.sunIntensity;
+  let baseSunIntensity = isMobile
+    ? defaultTheme.mobileSunIntensity
+    : defaultTheme.sunIntensity;
   const baseSunColor = new THREE.Color(defaultTheme.sunColor);
   const WARM_FLASH_COLOR = new THREE.Color(0xffe29e);
   let flashEnergy = 0;
@@ -440,14 +553,82 @@ export function createScene(containerEl, events) {
     camera.fov = baseFov + currentFovOffset;
     camera.updateProjectionMatrix();
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const effectiveDpr = getEffectivePixelRatio();
+    renderer.setPixelRatio(effectiveDpr);
     renderer.setSize(width, height, false);
+    if (typeof window !== 'undefined' && window.__BR_PERF__) {
+      window.__BR_PERF__.dpr = effectiveDpr;
+      window.__BR_PERF__.dprCap = currentDprCap;
+    }
 
     if (!hasUpdatedOnce) {
       currentCamY = BASE_CAM_Y + aspectExtraY;
       currentCamZ = BASE_CAM_Z + aspectExtraZ;
       applyCameraPose(0, 0, 0, 0);
     }
+  }
+
+  function updatePerformance(smoothedFps, rawDt) {
+    if (!isMobile) {
+      return renderer.getPixelRatio();
+    }
+    if (
+      !Number.isFinite(smoothedFps) ||
+      smoothedFps <= 0 ||
+      !Number.isFinite(rawDt) ||
+      rawDt <= 0
+    ) {
+      return renderer.getPixelRatio();
+    }
+
+    const dt = Math.min(rawDt, 0.25);
+
+    if (smoothedFps < LOW_FPS_THRESHOLD) {
+      highFpsAccum = 0;
+      if (dprStepIndex < MOBILE_DPR_STEPS.length - 1) {
+        lowFpsAccum += dt;
+        if (lowFpsAccum >= LOW_FPS_HOLD_SEC) {
+          const prevEffective = getEffectivePixelRatio();
+          let nextIdx = dprStepIndex + 1;
+          while (
+            nextIdx < MOBILE_DPR_STEPS.length - 1 &&
+            Math.min(
+              typeof window !== 'undefined' && Number.isFinite(window.devicePixelRatio) && window.devicePixelRatio > 0
+                ? window.devicePixelRatio
+                : 1,
+              MOBILE_DPR_STEPS[nextIdx]
+            ) >= prevEffective - 0.001
+          ) {
+            nextIdx += 1;
+          }
+          dprStepIndex = nextIdx;
+          currentDprCap = MOBILE_DPR_STEPS[dprStepIndex];
+          lowFpsAccum = 0;
+          resize();
+        }
+      } else {
+        lowFpsAccum = 0;
+      }
+    } else if (smoothedFps >= HIGH_FPS_THRESHOLD) {
+      lowFpsAccum = 0;
+      if (dprStepIndex > 0) {
+        highFpsAccum += dt;
+        if (highFpsAccum >= HIGH_FPS_HOLD_SEC) {
+          dprStepIndex -= 1;
+          currentDprCap = MOBILE_DPR_STEPS[dprStepIndex];
+          highFpsAccum = 0;
+          resize();
+        }
+      } else {
+        highFpsAccum = 0;
+      }
+    } else {
+      // Deadband [45..57) FPS — prevent rapid DPR oscillation
+      lowFpsAccum = Math.max(0, lowFpsAccum - dt * 0.5);
+      highFpsAccum = 0;
+    }
+
+    return renderer.getPixelRatio();
   }
 
   function addFlash(intensity = 0.5) {
@@ -528,17 +709,19 @@ export function createScene(containerEl, events) {
     skyUniforms.uSunColor.value.setHex(t.skySun);
 
     baseSunColor.setHex(t.sunColor);
-    baseSunIntensity = t.sunIntensity;
+    baseSunIntensity = isMobile ? t.mobileSunIntensity : t.sunIntensity;
     baseExposure = t.exposure;
 
-    hemiLight.color.setHex(t.hemiSky);
-    hemiLight.groundColor.setHex(t.hemiGround);
-    hemiLight.intensity = t.hemiIntensity;
+    hemiLight.color.setHex(isMobile ? t.mobileHemiSky : t.hemiSky);
+    hemiLight.groundColor.setHex(isMobile ? t.mobileHemiGround : t.hemiGround);
+    hemiLight.intensity = isMobile ? t.mobileHemiIntensity : t.hemiIntensity;
     rimLight.color.setHex(t.rimColor);
     rimLight.intensity = t.rimIntensity;
-    frontFillLight.color.setHex(t.frontFillColor);
-    frontFillLight.intensity = t.frontFillIntensity;
-    scene.environmentIntensity = t.envIntensity;
+    if (frontFillLight) {
+      frontFillLight.color.setHex(t.frontFillColor);
+      frontFillLight.intensity = t.frontFillIntensity;
+    }
+    scene.environmentIntensity = isMobile ? t.mobileEnvIntensity : t.envIntensity;
 
     applyFlashLighting();
   }
@@ -547,6 +730,8 @@ export function createScene(containerEl, events) {
     trauma = 0;
     hitStopTimer = 0;
     flashEnergy = 0;
+    lowFpsAccum = 0;
+    highFpsAccum = 0;
     fallbackFrenzyTimer = 0;
     trackedSquadCount = 1;
     bossZoom = 0;
@@ -759,6 +944,8 @@ export function createScene(containerEl, events) {
     trauma = 0;
     hitStopTimer = 0;
     flashEnergy = 0;
+    lowFpsAccum = 0;
+    highFpsAccum = 0;
     fallbackFrenzyTimer = 0;
     trackedSquadCount = 1;
     prevSquadX = 0;
@@ -859,8 +1046,10 @@ export function createScene(containerEl, events) {
     scene.remove(sunLight.target);
     scene.remove(hemiLight);
     scene.remove(rimLight);
-    scene.remove(frontFillLight);
-    scene.remove(frontFillLight.target);
+    if (frontFillLight) {
+      scene.remove(frontFillLight);
+      scene.remove(frontFillLight.target);
+    }
 
     if (envRenderTarget) {
       scene.environment = null;
@@ -878,8 +1067,11 @@ export function createScene(containerEl, events) {
     renderer,
     scene,
     camera,
+    isMobile,
+    perfTier,
     resize,
     update,
+    updatePerformance,
     addShake,
     addFlash,
     triggerHitStop,
