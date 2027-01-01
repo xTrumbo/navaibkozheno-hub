@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "mods": [
+    {
+      "id": "mc_bridge_weapons",
+      "episode": 1,
+      "status": "voting",
+      "badge": "ВЫПУСК #1 · ГОЛОСОВАНИЕ",
+      "title": "ПУШКИ ИЗ МОСТА В MINECRAFT",
+      "subtitle": "Золотой миниган, плазма-лазер, ракетница и синие ворота ×2 прямо в твоём мире Minecraft!",
+      "requestBy": "@danil_mc",
+      "requestQuote": "перенеси золотой миниган, плазму и ворота ×2 из моста прямо в майнкрафт",
+      "edition": "Java + Bedrock",
+      "mcVersion": "1.20.1 – 1.21.4",
+      "loader": "Forge / Fabric / .mcaddon",
+      "installSteps": [
+        "Java (Forge / Fabric): скачай .jar и перенеси файл в папку .minecraft/mods",
+        "Bedrock (телефон / ПК): открой скачанный .mcaddon — Minecraft импортирует мод автоматически",
+        "В настройках мира активируй набор ресурсов и поведения, затем запускай мир!"
+      ],
+      "cover": "./hub_assets/card_mod_weapons.png",
+      "tags": ["MINECRAFT", "ОРУЖИЕ", "СКОРО"],
+      "baseVotes": 38
+    },
+    {
+      "id": "mc_tiktok_bosses",
+      "episode": 2,
+      "status": "voting",
+      "badge": "ВЫПУСК #2 · ГОЛОСОВАНИЕ",
+      "title": "БОССЫ ИЗ ТИКТОКА",
+      "subtitle": "Красный Мех-Титан, Джаггернаут-Пила и Кибер-Дракон с кастомными атаками и лутом!",
+      "requestBy": "@kirill_craft",
+      "requestQuote": "добавь Мех-Титана и Кибер-Дракона в майн как полноценных боссов с ареной и дропом",
+      "edition": "Java + Bedrock",
+      "mcVersion": "1.20.1 – 1.21.4",
+      "loader": "Forge / Fabric / .mcaddon",
+      "installSteps": [
+        "Java (Forge / Fabric): скопируй .jar файл в папку .minecraft/mods для версии 1.20.1–1.21.4",
+        "Bedrock (телефон / ПК): нажми на файл .mcaddon для автоматического импорта в игру",
+        "Включи аддон в настройках нового или существующего мира и сразись с боссами!"
+      ],
+      "cover": "./hub_assets/card_mod_bosses.png",
+      "tags": ["MINECRAFT", "БОССЫ", "СКОРО"],
+      "baseVotes": 29
+    }
+  ]
+}

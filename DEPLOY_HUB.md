@@ -86,14 +86,15 @@ Telegram Mini Apps требуют **HTTPS**. В корне уже настрое
 
 ---
 
-## Шаг 4 (1 мин): Две ссылки — Каталог и Прямой вход в Выпуск #1
+## Шаг 4 (1 мин): Две ссылки — Каталог, Выпуск #1 и Моды Minecraft
 
-Теперь у вашего канала есть **две готовые ссылки** на одном и том же боте:
+Теперь у вашего канала есть **готовые ссылки** на одном и том же боте `@navaibkozheno_bot`:
 
 | Куда ставить | Ссылка | Что произойдёт по клику |
 | :--- | :--- | :--- |
-| **Шапка канала (Bio) и общий закреп** | `https://t.me/<ВАШ_БОТ>/app` | Откроется **весь Игровой Хаб**: статистика игрока, каталог игр и голосование за следующий выпуск |
-| **Пост Выпуска #1 и трафик из TikTok** | `https://t.me/<ВАШ_БОТ>/app?startapp=bridge_rush` | Мгновенно откроется **«Мост из рекламы»**, а кнопка **`← Все игры`** (и системная «Назад» в Telegram) вернёт игрока в общий Хаб! |
+| **Шапка канала (Bio) и общий закреп** | `https://t.me/navaibkozheno_bot/app` | Откроется **весь Мульти-Хаб**: игры канала, моды Minecraft и голосование |
+| **Пост Выпуска #1 и трафик из TikTok** | `https://t.me/navaibkozheno_bot/app?startapp=bridge_rush` | Мгновенно откроется **«Мост из рекламы»**, а кнопка **`← Все игры`** (и системная «Назад» в Telegram) вернёт игрока в общий Хаб! |
+| **Раздел модов Minecraft** | `https://t.me/navaibkozheno_bot/app?startapp=mods` | Сразу откроет вкладку **`⛏️ МОДЫ MINECRAFT`** (а `?startapp=mod_<id>` подсветит конкретный мод) |
 
 ### Публикуем пост с кнопками в канал «Навайбкожено» за 10 секунд
 
@@ -167,6 +168,72 @@ Invoke-RestMethod -Uri "https://api.telegram.org/bot$token/sendMessage" `
    ```text
    https://t.me/<ВАШ_БОТ>/app?startapp=gd_reverse
    ```
+
+---
+
+## Шаг 6 (2 мин): 24/7 бот `/start` на Vercel (`/api/telegram`)
+
+В репозитории уже лежит zero-dependency Vercel Serverless Function [`api/telegram.js`](./api/telegram.js) — бот `@navaibkozheno_bot` отвечает на `/start`, `/games`, `/mods`, `/idea`, `/help` и кнопку **«💡 Предложить идею»** круглосуточно без включённого ПК.
+
+1. **Добавьте переменные окружения в Vercel** (**Project → Settings → Environment Variables**):
+   - `BOT_TOKEN` *(обязательно)* — токен бота из `@BotFather` (**никогда не коммитьте его в Git!**).
+   - `WEBHOOK_SECRET` *(опционально, рекомендуется)* — любая случайная строка (например, 32 символа) для проверки заголовка `x-telegram-bot-api-secret-token`.
+2. **Задеплойте / передеплойте** проект на Vercel (`git push` в `main` или кнопка **Redeploy** в дашборде Vercel), чтобы переменные применились.
+3. **Проверьте health-check в браузере:**
+   ```text
+   https://navaibkozheno-hub.vercel.app/api/telegram
+   ```
+   Ожидаемый ответ `200 OK` (без утечки токенов):
+   ```json
+   {"ok":true,"bot":"@navaibkozheno_bot","configured":true,"hasSecret":true}
+   ```
+4. **Привяжите webhook и меню команд одним запуском скрипта `setup_bot_webhook.ps1`** (токен никуда не сохраняется):
+   ```powershell
+   cd c:\Users\Macko\Projects\Business\navaibkozheno
+   # Без секрета:
+   .\setup_bot_webhook.ps1 -BotToken "ВАШ_BOT_TOKEN"
+
+   # Или с WEBHOOK_SECRET (значение должно совпадать с Vercel Env Var):
+   .\setup_bot_webhook.ps1 -BotToken "ВАШ_BOT_TOKEN" -Secret "ВАШ_WEBHOOK_SECRET"
+   ```
+5. Откройте `@navaibkozheno_bot` в Telegram и нажмите `/start` — бот пришлёт приветственный пост с обложкой и кнопками на Хаб, «Мост из рекламы», «Моды Minecraft» и канал `@navaibkozheno`.
+
+---
+
+## Шаг 7 (30 сек): Как добавлять новые моды Minecraft в `mods.json`
+
+1. **Загрузите файл мода** (`.jar` для Java или `.mcaddon` для Bedrock) в **GitHub Releases** репозитория (бесплатно, прямая HTTPS-ссылка, до 2 ГБ) либо положите лёгкий файл в папку `mods_files/` в репо.
+2. **Положите обложку `960×540`** в `hub_assets/card_mod_<id>.png`.
+3. **Обновите `mods.json`** — переведите существующую идею из `"voting"` в `"live"` (или добавьте новый объект):
+   ```json
+   {
+     "id": "mc_bridge_weapons",
+     "episode": 1,
+     "status": "live",
+     "badge": "ВЫПУСК #1 · MINECRAFT",
+     "title": "ПУШКИ ИЗ МОСТА В MINECRAFT",
+     "subtitle": "Золотой миниган, плазма-лазер, ракетница и синие ворота ×2 прямо в твоём мире Minecraft!",
+     "requestBy": "@danil_mc",
+     "edition": "Java + Bedrock",
+     "mcVersion": "1.20.1 – 1.21.4",
+     "loader": "Forge / Fabric / .mcaddon",
+     "fileSize": "4.2 МБ",
+     "downloadUrl": "https://github.com/<ВАШ_НИК>/navaibkozheno-hub/releases/download/mod-v1/bridge-weapons.jar",
+     "installSteps": [
+       "Скачай файл мода (.jar для Java или .mcaddon для Bedrock).",
+       "Java: скопируй .jar в папку .minecraft/mods (нужен Forge или Fabric).",
+       "Bedrock: просто нажми на .mcaddon — Minecraft импортирует мод сам."
+     ],
+     "cover": "./hub_assets/card_mod_weapons.png",
+     "tags": ["ОРУЖИЕ", "JAVA + BEDROCK", "БЕСПЛАТНО"]
+   }
+   ```
+4. **Запушьте на GitHub** (`git add .`, `git commit`, `git push`) — Vercel обновит Хаб за ~20 секунд:
+   - Карточка автоматически получит кнопки **`СКАЧАТЬ МОД`**, **`КАК УСТАНОВИТЬ`** (модалка с `installSteps`) и **`Поделиться`**.
+   - Прямая ссылка на конкретный мод заработает сразу:
+     ```text
+     https://t.me/navaibkozheno_bot/app?startapp=mod_mc_bridge_weapons
+     ```
 
 ---
 

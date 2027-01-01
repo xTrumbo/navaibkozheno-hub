@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0A0A0D">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>НАВАЙБКОЖЕНО — Игровой хаб канала</title>
+  <title>НАВАЙБКОЖЕНО — Игры и моды Minecraft</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230A0A0D'/%3E%3Crect x='8' y='14' width='48' height='36' rx='9' fill='%23C6FF2E' transform='rotate(-4 32 32)'/%3E%3Cpolygon points='27,22 45,32 27,42' fill='%230A0C10'/%3E%3C/svg%3E">
   <script src="https://telegram.org/js/telegram-web-app.js" onerror="void 0"></script>
   <link rel="stylesheet" href="./hub.css">
@@ -20,7 +20,7 @@
   </div>
 
   <!-- Responsive 9:16 Mobile Frame on Desktop / Fullscreen on Phone -->
-  <main id="hub-shell" class="hub-frame">
+  <main id="hub-shell" class="hub-frame" data-section="games">
     <!-- Instant Deep-Link Splash Overlay (hidden unless redirecting) -->
     <div id="hub-redirect-overlay" class="hub-redirect-overlay hidden" role="status" aria-live="polite">
       <div class="hub-redirect-card">
@@ -42,7 +42,7 @@
         </div>
         <p id="hub-tagline" class="hub-subtitle">
           <span class="subtitle-dot" aria-hidden="true"></span>
-          <span>Игровой хаб канала</span>
+          <span>Игры и моды по идеям подписчиков</span>
         </p>
       </header>
 
@@ -53,7 +53,7 @@
             <span class="profile-dot" aria-hidden="true"></span>
             <span id="hub-player-name" class="profile-name">Игрок</span>
           </div>
-          <span id="hub-games-count" class="profile-meta">1 игра · 2 идеи</span>
+          <span id="hub-games-count" class="profile-meta">1 игра · 2 мода</span>
         </div>
 
         <div class="profile-stats">
@@ -74,14 +74,59 @@
         </div>
       </section>
 
+      <!-- ==================== MAIN SECTION TABS (GAMES / MINECRAFT MODS) ==================== -->
+      <div class="hub-sections" role="tablist" aria-label="Разделы хаба">
+        <button
+          type="button"
+          class="section-tab is-active"
+          id="tab-section-games"
+          role="tab"
+          data-section="games"
+          aria-selected="true"
+          aria-controls="hub-games-list"
+        >
+          <span class="section-tab__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2.5" y="6.5" width="19" height="11" rx="4.5"></rect>
+              <line x1="8" y1="10" x2="8" y2="14"></line>
+              <line x1="6" y1="12" x2="10" y2="12"></line>
+              <circle cx="15.5" cy="11" r="1" fill="currentColor" stroke="none"></circle>
+              <circle cx="17.8" cy="13.2" r="1" fill="currentColor" stroke="none"></circle>
+            </svg>
+          </span>
+          <span class="section-tab__label">ИГРЫ</span>
+          <span class="section-tab__count" data-section-count="games"></span>
+        </button>
+
+        <button
+          type="button"
+          class="section-tab"
+          id="tab-section-mods"
+          role="tab"
+          data-section="mods"
+          aria-selected="false"
+          aria-controls="hub-games-list"
+        >
+          <span class="section-tab__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="12,3 20,7.5 20,16.5 12,21 4,16.5 4,7.5"></polygon>
+              <polyline points="4,7.5 12,12 20,7.5"></polyline>
+              <line x1="12" y1="12" x2="12" y2="21"></line>
+            </svg>
+          </span>
+          <span class="section-tab__label">МОДЫ MINECRAFT</span>
+          <span class="section-tab__count" data-section-count="mods"></span>
+        </button>
+      </div>
+
       <!-- ==================== FILTER PILLS ==================== -->
-      <nav class="hub-filters" aria-label="Фильтр каталога игр">
+      <nav id="hub-filters" class="hub-filters" aria-label="Фильтр каталога игр">
         <button type="button" class="filter-pill is-active" data-filter="all" aria-pressed="true">
           <span class="filter-label">Все</span>
           <span class="filter-count" data-filter-count="all"></span>
         </button>
         <button type="button" class="filter-pill" data-filter="live" aria-pressed="false">
-          <span class="filter-label">Играть</span>
+          <span id="filter-label-live" class="filter-label">Играть</span>
           <span class="filter-count" data-filter-count="live"></span>
         </button>
         <button type="button" class="filter-pill" data-filter="voting" aria-pressed="false">
@@ -90,8 +135,14 @@
         </button>
       </nav>
 
-      <!-- ==================== GAME CARDS CATALOG ==================== -->
-      <section id="hub-games-list" class="hub-games-list" aria-label="Каталог игр" aria-live="polite">
+      <!-- ==================== CATALOG LIST (GAMES / MODS) ==================== -->
+      <section
+        id="hub-games-list"
+        class="hub-games-list"
+        role="tabpanel"
+        aria-labelledby="tab-section-games"
+        aria-live="polite"
+      >
         <div class="hub-loading">
           <span class="hub-spinner" aria-hidden="true"></span>
           <span>Загружаем каталог…</span>
@@ -100,10 +151,10 @@
 
       <!-- ==================== BOTTOM SUGGESTION & DEEP-LINK CARD ==================== -->
       <footer class="hub-footer">
-        <section class="hub-suggest-card" aria-label="Предложить идею для следующей игры">
-          <span class="suggest-kicker">[ ИДЕЯ ПОДПИСЧИКА → НОВЫЙ ВЫПУСК ]</span>
-          <h2 class="suggest-title">ПРИДУМАЙ СЛЕДУЮЩУЮ ИГРУ</h2>
-          <p class="suggest-desc">
+        <section class="hub-suggest-card" aria-label="Предложить идею">
+          <span id="suggest-kicker" class="suggest-kicker">[ ИДЕЯ ПОДПИСЧИКА → НОВЫЙ ВЫПУСК ]</span>
+          <h2 id="suggest-title" class="suggest-title">ПРИДУМАЙ СЛЕДУЮЩУЮ ИГРУ</h2>
+          <p id="suggest-desc" class="suggest-desc">
             Напиши свою идею в комментариях канала <strong>@navaibkozheno</strong> — лучшую соберём в следующем ролике и добавим прямо в этот хаб!
           </p>
 
@@ -111,15 +162,15 @@
             <svg class="btn-suggest-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M21.4 4.3a1.2 1.2 0 0 0-1.26-.18L3.1 11.25a1.1 1.1 0 0 0 .06 2.05l4.46 1.56 1.72 5.3a1 1 0 0 0 1.66.4l2.46-2.42 4.38 3.22a1.2 1.2 0 0 0 1.88-.72l2.12-15.16a1.2 1.2 0 0 0-.44-1.18zM9.4 14.3l8.6-6.28-6.64 7.72-.35 2.55-1.1-3.44-3.75-1.31 12.1-5.04L9.4 14.3z"></path>
             </svg>
-            <span>Предложить свою игру в ТГ →</span>
+            <span id="btn-suggest-label">Предложить свою игру в ТГ →</span>
           </button>
 
           <div class="hub-deeplink-bar">
             <div class="deeplink-info">
-              <span class="deeplink-label">Прямая ссылка на #1:</span>
+              <span id="deeplink-label" class="deeplink-label">Прямая ссылка на #1:</span>
               <code id="hub-deeplink-code" class="deeplink-code">?startapp=bridge_rush</code>
             </div>
-            <button id="btn-copy-deeplink" class="btn-copy-link" type="button" aria-label="Скопировать ссылку на игру">
+            <button id="btn-copy-deeplink" class="btn-copy-link" type="button" aria-label="Скопировать ссылку">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <rect x="9" y="9" width="13" height="13" rx="2"></rect>
                 <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -129,8 +180,24 @@
           </div>
         </section>
 
-        <p class="hub-footnote">[ ОДИН ХАБ · ВСЕ ИГРЫ КАНАЛА · БЕЗ РЕКЛАМЫ ]</p>
+        <p class="hub-footnote">[ ОДИН ХАБ · ИГРЫ И МОДЫ · БЕЗ РЕКЛАМЫ ]</p>
       </footer>
+    </div>
+
+    <!-- Compact Mod Install Guide Modal -->
+    <div id="hub-install-modal" class="hub-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="hub-install-title">
+      <div class="hub-modal">
+        <div class="hub-modal__head">
+          <h3 id="hub-install-title" class="hub-modal__title">КАК УСТАНОВИТЬ МОД</h3>
+          <button id="hub-install-close" class="hub-modal__close" type="button" aria-label="Закрыть">✕</button>
+        </div>
+        <div id="hub-install-meta" class="mod-meta-row"></div>
+        <ol id="hub-install-steps" class="hub-modal__steps"></ol>
+        <div id="hub-install-foot" class="hub-modal__foot">
+          <a id="hub-install-download" class="btn-mod-download hidden" href="#" target="_blank" rel="noopener noreferrer">СКАЧАТЬ МОД</a>
+          <button id="hub-install-ok" class="btn-mod-guide" type="button">ПОНЯТНО</button>
+        </div>
+      </div>
     </div>
 
     <!-- Subtle Floating Toast Notification -->
@@ -141,7 +208,7 @@
   <div class="desktop-hint" aria-hidden="true">
     <span class="desktop-hint-tag">[ VIBE CODE ]</span>
     <span class="desktop-hint-brand">НАВАЙБ<span class="desktop-hint-pill">КОЖЕНО</span></span>
-    <span class="desktop-hint-keys">TELEGRAM MINI APP HUB</span>
+    <span class="desktop-hint-keys">GAMES &amp; MINECRAFT MODS HUB</span>
   </div>
 
   <script type="module" src="./hub.js"></script>

@@ -1,16 +1,30 @@
-// НАВАЙБКОЖЕНО — Unified Telegram Mini App Game Hub Controller
-// Brutal TG Minimal (#0A0A0D / #14151A / #FAFCFF / #C6FF2E)
+// НАВАЙБКОЖЕНО — Unified Telegram Mini App Hub Controller (Games + Minecraft Mods)
+// Brutal TG Minimal (#0A0A0D / #14151A / #FAFCFF / #C6FF2E + #22E58B)
 // Pure ES module (zero external dependencies)
 
 export const VOTES_STORAGE_KEY = 'navaibkozheno_hub_votes_v1';
+export const MOD_VOTES_STORAGE_KEY = 'navaibkozheno_hub_mod_votes_v1';
 export const CONSUMED_START_PARAM_KEY = 'navaibkozheno_hub_consumed_start_param';
 const THEME_BG_COLOR = '#0A0A0D';
 const DEFAULT_CHANNEL_URL = 'https://t.me/navaibkozheno';
 const FORWARDED_QUERY_KEYS = ['demo', 'adbot', 'level', 'mode'];
 
+const DEFAULT_MOD_INSTALL_STEPS = [
+  'Java (Forge / Fabric): скачай .jar и перенеси файл в папку .minecraft/mods',
+  'Bedrock (телефон / ПК): открой скачанный .mcaddon — Minecraft импортирует мод сам',
+  'Включи аддон в настройках мира и запускай игру!',
+];
+
 const PLAY_SVG =
   '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' +
   '<polygon points="7,4.8 20,12 7,19.2"></polygon>' +
+  '</svg>';
+
+const DOWNLOAD_SVG =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<path d="M12 3v12"></path>' +
+  '<polyline points="7 11 12 16 17 11"></polyline>' +
+  '<path d="M5 20h14"></path>' +
   '</svg>';
 
 const SHARE_SVG =
@@ -56,6 +70,16 @@ function sanitizeInt(value, fallback = 0) {
   return Math.max(0, Math.floor(num));
 }
 
+function sanitizeDownloadUrl(url) {
+  if (typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+  if (/^(https?:\/\/|\.\/|\.\.\/|\/)/i.test(trimmed)) {
+    return trimmed;
+  }
+  return '';
+}
+
 function formatNumber(value) {
   const num = Number(value);
   if (!Number.isFinite(num)) return '0';
@@ -85,6 +109,11 @@ function pluralizeRu(n, one, few, many) {
 function toggleHidden(el, hidden) {
   if (!el || !el.classList) return;
   el.classList.toggle('hidden', Boolean(hidden));
+}
+
+function isInHubSectionParam(param) {
+  const lower = String(param || '').trim().toLowerCase();
+  return lower === 'mods' || lower === 'games' || lower.startsWith('mod_');
 }
 
 // ==================== SAFE TELEGRAM WEBAPP HELPERS ====================
@@ -235,6 +264,15 @@ export function extractDeepLinkInfo(searchString, webApp) {
     const params = new URLSearchParams(query);
     const fromGame = (params.get('game') || '').trim();
     if (fromGame) return { param: fromGame, source: 'url' };
+    const fromMod = (params.get('mod') || '').trim();
+    if (fromMod) {
+      const normalizedMod = /^mod_/i.test(fromMod) ? fromMod : `mod_${fromMod}`;
+      return { param: normalizedMod, source: 'url' };
+    }
+    const fromTab = (params.get('tab') || '').trim().toLowerCase();
+    if (fromTab === 'mods' || fromTab === 'games') {
+      return { param: fromTab, source: 'url' };
+    }
     const fromStartApp = (params.get('startapp') || '').trim();
     if (fromStartApp) return { param: fromStartApp, source: 'url' };
     const fromTgParam = (params.get('tgWebAppStartParam') || '').trim();
@@ -350,10 +388,26 @@ export function initHub(options = {}) {
     gamesCount: byId('hub-games-count'),
     totalCoins: byId('hub-total-coins'),
     bestScore: byId('hub-best-score'),
+    filtersNav: byId('hub-filters'),
+    filterLabelLive: byId('filter-label-live'),
     gamesList: byId('hub-games-list'),
+    suggestKicker: byId('suggest-kicker'),
+    suggestTitle: byId('suggest-title'),
+    suggestDesc: byId('suggest-desc'),
     btnSuggestIdea: byId('btn-suggest-idea'),
+    btnSuggestLabel: byId('btn-suggest-label'),
+    deeplinkLabel: byId('deeplink-label'),
     deeplinkCode: byId('hub-deeplink-code'),
     btnCopyDeeplink: byId('btn-copy-deeplink'),
+    installModal: byId('hub-install-modal'),
+    installTitle: byId('hub-install-title'),
+    installMeta: byId('hub-install-meta'),
+    installSteps: byId('hub-install-steps'),
+    installDownload: byId('hub-install-download'),
+    installClose: byId('hub-install-close'),
+    installOk: byId('hub-install-ok'),
+    sectionTabs: queryAll('.section-tab[data-section]'),
+    sectionCounts: queryAll('[data-section-count]'),
     filterPills: queryAll('.filter-pill[data-filter]'),
     filterCounts: queryAll('[data-filter-count]'),
   };
@@ -365,16 +419,26 @@ export function initHub(options = {}) {
       handle: '@navaibkozheno',
       url: DEFAULT_CHANNEL_URL,
       botAppUrl: '',
-      tagline: 'Игровой хаб канала',
+      tagline: 'Игры и моды по идеям подписчиков',
     },
     games: [],
   };
 
-  let currentFilter = 'all';
+  let modsCatalog = {
+    schemaVersion: 1,
+    mods: [],
+  };
+
+  let currentSection = 'games'; // 'games' | 'mods'
+  let currentFilter = 'all'; // 'all' | 'live' | 'voting'
+  let highlightedModId = '';
+  let highlightTimer = null;
+  let activeModalMod = null;
   let ready = false;
   let toastTimer = null;
   let webAppEventsBound = false;
   const votedSet = new Set();
+  const modVotedSet = new Set();
   const statsByGame = new Map();
   const cleanups = [];
 
@@ -523,21 +587,18 @@ export function initHub(options = {}) {
     };
   }
 
-  function openChannel(customUrl) {
-    const url = (typeof customUrl === 'string' && customUrl.trim())
-      || (typeof catalog?.channel?.url === 'string' && catalog.channel.url.trim())
-      || DEFAULT_CHANNEL_URL;
-
-    haptic('selection');
+  function openExternalLink(url) {
+    const safeUrl = sanitizeDownloadUrl(url);
+    if (!safeUrl) return false;
     const wa = getWebApp();
     if (detectIsTelegram(wa) && wa) {
       try {
-        if (/^https:\/\/t\.me\//i.test(url) && typeof wa.openTelegramLink === 'function') {
-          wa.openTelegramLink(url);
+        if (/^https:\/\/t\.me\//i.test(safeUrl) && typeof wa.openTelegramLink === 'function') {
+          wa.openTelegramLink(safeUrl);
           return true;
         }
-        if (typeof wa.openLink === 'function') {
-          wa.openLink(url);
+        if (/^https?:\/\//i.test(safeUrl) && typeof wa.openLink === 'function') {
+          wa.openLink(safeUrl);
           return true;
         }
       } catch {
@@ -547,13 +608,22 @@ export function initHub(options = {}) {
 
     if (typeof window !== 'undefined' && typeof window.open === 'function') {
       try {
-        window.open(url, '_blank', 'noopener,noreferrer');
+        window.open(safeUrl, '_blank', 'noopener,noreferrer');
         return true;
       } catch {
         return false;
       }
     }
     return false;
+  }
+
+  function openChannel(customUrl) {
+    const url = (typeof customUrl === 'string' && customUrl.trim())
+      || (typeof catalog?.channel?.url === 'string' && catalog.channel.url.trim())
+      || DEFAULT_CHANNEL_URL;
+
+    haptic('selection');
+    return openExternalLink(url);
   }
 
   // ---- Toast Notifications ----
@@ -570,13 +640,13 @@ export function initHub(options = {}) {
     }, Math.max(600, Number(durationMs) || 2100));
   }
 
-  // ---- Votes Persistence ----
-  function loadVotes() {
-    votedSet.clear();
+  // ---- Votes Persistence (Separate for Games & Mods) ----
+  function loadVoteSet(storageKey, targetSet) {
+    targetSet.clear();
     const ls = getLocalStorage();
     if (!ls) return;
     try {
-      const raw = ls.getItem(VOTES_STORAGE_KEY);
+      const raw = ls.getItem(storageKey);
       if (!raw) return;
       const parsed = JSON.parse(raw);
       const list = Array.isArray(parsed)
@@ -584,7 +654,7 @@ export function initHub(options = {}) {
         : (Array.isArray(parsed?.votedIds) ? parsed.votedIds : []);
       for (let i = 0; i < list.length; i += 1) {
         if (typeof list[i] === 'string' && list[i].trim()) {
-          votedSet.add(list[i].trim());
+          targetSet.add(list[i].trim());
         }
       }
     } catch {
@@ -592,15 +662,15 @@ export function initHub(options = {}) {
     }
   }
 
-  function saveVotes() {
+  function saveVoteSet(storageKey, sourceSet) {
     const ls = getLocalStorage();
     if (!ls) return false;
     try {
       ls.setItem(
-        VOTES_STORAGE_KEY,
+        storageKey,
         JSON.stringify({
           version: 1,
-          votedIds: Array.from(votedSet),
+          votedIds: Array.from(sourceSet),
           updatedAt: Date.now(),
         })
       );
@@ -608,6 +678,11 @@ export function initHub(options = {}) {
     } catch {
       return false;
     }
+  }
+
+  function loadAllVotes() {
+    loadVoteSet(VOTES_STORAGE_KEY, votedSet);
+    loadVoteSet(MOD_VOTES_STORAGE_KEY, modVotedSet);
   }
 
   function toggleVote(gameId) {
@@ -626,12 +701,107 @@ export function initHub(options = {}) {
       voted = true;
       haptic('success');
     }
-    saveVotes();
+    saveVoteSet(VOTES_STORAGE_KEY, votedSet);
 
     const count = sanitizeInt(game.baseVotes, 0) + (voted ? 1 : 0);
-    renderGames();
+    renderCatalog();
     showToast(voted ? `Голос за «${game.title}» учтён!` : 'Голос снят');
     return { voted, count };
+  }
+
+  function toggleModVote(modId) {
+    if (typeof modId !== 'string' || !modId.trim()) return { voted: false, count: 0 };
+    const id = modId.trim();
+    const mod = modsCatalog.mods.find((m) => m && m.id === id);
+    if (!mod) return { voted: false, count: 0 };
+
+    let voted = false;
+    if (modVotedSet.has(id)) {
+      modVotedSet.delete(id);
+      voted = false;
+      haptic('light');
+    } else {
+      modVotedSet.add(id);
+      voted = true;
+      haptic('success');
+    }
+    saveVoteSet(MOD_VOTES_STORAGE_KEY, modVotedSet);
+
+    const count = sanitizeInt(mod.baseVotes, 0) + (voted ? 1 : 0);
+    renderCatalog();
+    showToast(voted ? `Голос за мод «${mod.title}» учтён!` : 'Голос снят');
+    return { voted, count };
+  }
+
+  // ---- Suggestion Card & Deep-Link Bar Copy per Section ----
+  function updateSectionCopy() {
+    const isMods = currentSection === 'mods';
+    const handle = catalog?.channel?.handle || '@navaibkozheno';
+
+    if (dom.filterLabelLive) {
+      dom.filterLabelLive.textContent = isMods ? 'Скачать' : 'Играть';
+    }
+    if (dom.filtersNav && typeof dom.filtersNav.setAttribute === 'function') {
+      dom.filtersNav.setAttribute(
+        'aria-label',
+        isMods ? 'Фильтр модов Minecraft' : 'Фильтр каталога игр'
+      );
+    }
+    if (dom.gamesList && typeof dom.gamesList.setAttribute === 'function') {
+      dom.gamesList.setAttribute(
+        'aria-labelledby',
+        isMods ? 'tab-section-mods' : 'tab-section-games'
+      );
+    }
+    if (dom.shell && typeof dom.shell.setAttribute === 'function') {
+      dom.shell.setAttribute('data-section', currentSection);
+    }
+
+    if (dom.suggestKicker) {
+      dom.suggestKicker.textContent = isMods
+        ? '[ ИДЕЯ ПОДПИСЧИКА → МОД MINECRAFT ]'
+        : '[ ИДЕЯ ПОДПИСЧИКА → НОВЫЙ ВЫПУСК ]';
+    }
+    if (dom.suggestTitle) {
+      dom.suggestTitle.textContent = isMods
+        ? 'ЗАКАЖИ СВОЙ МОД MINECRAFT'
+        : 'ПРИДУМАЙ СЛЕДУЮЩУЮ ИГРУ';
+    }
+    if (dom.suggestDesc) {
+      dom.suggestDesc.textContent = '';
+      if (isMods) {
+        dom.suggestDesc.appendChild(document.createTextNode('Напиши идею мода в комментариях канала '));
+        const strong = createEl('strong', '', handle);
+        if (strong) dom.suggestDesc.appendChild(strong);
+        dom.suggestDesc.appendChild(
+          document.createTextNode(' — соберём под Java / Bedrock и выложим прямо в этот хаб!')
+        );
+      } else {
+        dom.suggestDesc.appendChild(document.createTextNode('Напиши свою идею в комментариях канала '));
+        const strong = createEl('strong', '', handle);
+        if (strong) dom.suggestDesc.appendChild(strong);
+        dom.suggestDesc.appendChild(
+          document.createTextNode(' — лучшую соберём в следующем ролике и добавим прямо в этот хаб!')
+        );
+      }
+    }
+    if (dom.btnSuggestLabel) {
+      dom.btnSuggestLabel.textContent = isMods
+        ? 'Предложить мод в ТГ →'
+        : 'Предложить свою игру в ТГ →';
+    }
+    if (dom.deeplinkLabel) {
+      dom.deeplinkLabel.textContent = isMods
+        ? 'Прямая ссылка на моды:'
+        : 'Прямая ссылка на #1:';
+    }
+
+    const firstLiveGame = catalog.games.find((g) => g && g.status === 'live');
+    const targetParam = isMods ? 'mods' : (firstLiveGame ? firstLiveGame.id : 'bridge_rush');
+    if (dom.deeplinkCode) {
+      dom.deeplinkCode.textContent = `?startapp=${targetParam}`;
+      dom.deeplinkCode.title = buildShareableDeepLink(targetParam);
+    }
   }
 
   // ---- Live Stats Sync ----
@@ -658,6 +828,16 @@ export function initHub(options = {}) {
       }
     }
 
+    let modsLiveCount = 0;
+    let modsVotingCount = 0;
+    for (let i = 0; i < modsCatalog.mods.length; i += 1) {
+      const mod = modsCatalog.mods[i];
+      if (!mod) continue;
+      if (mod.status === 'live') modsLiveCount += 1;
+      else modsVotingCount += 1;
+    }
+    const modsTotalCount = modsCatalog.mods.length;
+
     const user = getUser();
     if (dom.playerName) {
       dom.playerName.textContent = user.firstName || (user.username ? `@${user.username}` : 'Игрок');
@@ -671,34 +851,51 @@ export function initHub(options = {}) {
     }
     if (dom.gamesCount) {
       const livePart = `${liveCount} ${pluralizeRu(liveCount, 'игра', 'игры', 'игр')}`;
-      const votePart = `${votingCount} ${pluralizeRu(votingCount, 'идея', 'идеи', 'идей')}`;
-      dom.gamesCount.textContent = votingCount > 0 ? `${livePart} · ${votePart}` : livePart;
-    }
-
-    const countMap = {
-      all: catalog.games.length,
-      live: liveCount,
-      voting: votingCount,
-    };
-    for (let i = 0; i < dom.filterCounts.length; i += 1) {
-      const badge = dom.filterCounts[i];
-      const key = badge.getAttribute ? badge.getAttribute('data-filter-count') : '';
-      if (key && Object.prototype.hasOwnProperty.call(countMap, key)) {
-        badge.textContent = String(countMap[key]);
+      if (modsTotalCount > 0) {
+        const modsPart = `${modsTotalCount} ${pluralizeRu(modsTotalCount, 'мод', 'мода', 'модов')}`;
+        dom.gamesCount.textContent = `${livePart} · ${modsPart}`;
+      } else if (votingCount > 0) {
+        const votePart = `${votingCount} ${pluralizeRu(votingCount, 'идея', 'идеи', 'идей')}`;
+        dom.gamesCount.textContent = `${livePart} · ${votePart}`;
+      } else {
+        dom.gamesCount.textContent = livePart;
       }
     }
 
-    const firstLive = catalog.games.find((g) => g && g.status === 'live');
-    if (dom.deeplinkCode && firstLive) {
-      dom.deeplinkCode.textContent = `?startapp=${firstLive.id}`;
-      dom.deeplinkCode.title = buildShareableDeepLink(firstLive.id);
+    const sectionCountMap = {
+      games: catalog.games.length,
+      mods: modsTotalCount,
+    };
+    for (let i = 0; i < dom.sectionCounts.length; i += 1) {
+      const badge = dom.sectionCounts[i];
+      const key = badge.getAttribute ? badge.getAttribute('data-section-count') : '';
+      if (key && Object.prototype.hasOwnProperty.call(sectionCountMap, key)) {
+        badge.textContent = String(sectionCountMap[key]);
+      }
     }
+
+    const activeCountMap = currentSection === 'mods'
+      ? { all: modsTotalCount, live: modsLiveCount, voting: modsVotingCount }
+      : { all: catalog.games.length, live: liveCount, voting: votingCount };
+
+    for (let i = 0; i < dom.filterCounts.length; i += 1) {
+      const badge = dom.filterCounts[i];
+      const key = badge.getAttribute ? badge.getAttribute('data-filter-count') : '';
+      if (key && Object.prototype.hasOwnProperty.call(activeCountMap, key)) {
+        badge.textContent = String(activeCountMap[key]);
+      }
+    }
+
+    updateSectionCopy();
 
     return {
       totalCoins,
       bestScore,
       liveCount,
       votingCount,
+      modsCount: modsTotalCount,
+      modsLiveCount,
+      modsVotingCount,
       byGame: Object.fromEntries(statsByGame.entries()),
     };
   }
@@ -728,16 +925,69 @@ export function initHub(options = {}) {
 
     const consumed = source === 'telegram' && isStartParamConsumed(param);
     const lower = param.toLowerCase();
+
+    if (lower === 'mods' || lower === 'games') {
+      return {
+        param,
+        source,
+        consumed,
+        kind: 'section',
+        section: lower,
+        game: null,
+        mod: null,
+        isLive: false,
+        targetUrl: '',
+      };
+    }
+
+    if (lower.startsWith('mod_')) {
+      const modIdLower = lower.slice(4);
+      const matchedMod = modsCatalog.mods.find(
+        (m) => m && typeof m.id === 'string' && m.id.toLowerCase() === modIdLower
+      );
+      return {
+        param,
+        source,
+        consumed,
+        kind: 'mod',
+        section: 'mods',
+        game: null,
+        mod: matchedMod || null,
+        isLive: Boolean(matchedMod && matchedMod.status === 'live' && sanitizeDownloadUrl(matchedMod.downloadUrl)),
+        targetUrl: '',
+      };
+    }
+
     const matched = catalog.games.find(
       (g) => g && typeof g.id === 'string' && g.id.toLowerCase() === lower
     );
     if (!matched) {
-      return { param, source, consumed, game: null, isLive: false, targetUrl: '' };
+      return {
+        param,
+        source,
+        consumed,
+        kind: 'unknown',
+        section: currentSection,
+        game: null,
+        mod: null,
+        isLive: false,
+        targetUrl: '',
+      };
     }
 
     const isLive = matched.status === 'live' && typeof matched.path === 'string' && matched.path.trim() !== '';
     const targetUrl = isLive ? buildGameUrl(matched) : '';
-    return { param, source, consumed, game: matched, isLive, targetUrl };
+    return {
+      param,
+      source,
+      consumed,
+      kind: 'game',
+      section: 'games',
+      game: matched,
+      mod: null,
+      isLive,
+      targetUrl,
+    };
   }
 
   function showRedirectSplash(title) {
@@ -776,29 +1026,40 @@ export function initHub(options = {}) {
     return navigateToUrl(url, replace);
   }
 
-  function buildShareableDeepLink(gameId) {
-    const cleanId = String(gameId || '').trim();
+  function downloadMod(modOrId) {
+    const mod = typeof modOrId === 'string'
+      ? modsCatalog.mods.find((m) => m && m.id === modOrId)
+      : modOrId;
+    if (!mod || mod.status !== 'live') return false;
+    const safeUrl = sanitizeDownloadUrl(mod.downloadUrl);
+    if (!safeUrl) return false;
+
+    haptic('medium');
+    showToast(`Открываем загрузку «${mod.title}»…`);
+    return openExternalLink(safeUrl);
+  }
+
+  function buildShareableDeepLink(startParam) {
+    const cleanParam = String(startParam || '').trim();
     const rawBotAppUrl = typeof catalog?.channel?.botAppUrl === 'string'
       ? catalog.channel.botAppUrl.trim()
       : '';
     if (rawBotAppUrl) {
       const base = rawBotAppUrl.replace(/\/+$/, '');
-      if (!cleanId) return base;
+      if (!cleanParam) return base;
       const sep = base.includes('?') ? '&' : '?';
-      return `${base}${sep}startapp=${encodeURIComponent(cleanId)}`;
+      return `${base}${sep}startapp=${encodeURIComponent(cleanParam)}`;
     }
     if (typeof window !== 'undefined' && window.location && window.location.origin && window.location.origin !== 'null') {
       const base = `${window.location.origin}${window.location.pathname || '/'}`;
-      return cleanId ? `${base}?startapp=${encodeURIComponent(cleanId)}` : base;
+      return cleanParam ? `${base}?startapp=${encodeURIComponent(cleanParam)}` : base;
     }
-    return cleanId ? `?startapp=${encodeURIComponent(cleanId)}` : '';
+    return cleanParam ? `?startapp=${encodeURIComponent(cleanParam)}` : '';
   }
 
-  function handleShareGame(game) {
-    if (!game) return;
+  function shareDeepLink(startParam, shareText, fallbackLabel) {
     haptic('selection');
-    const url = buildShareableDeepLink(game.id);
-    const shareText = `Зацени «${game.title}» прямо в Telegram от @navaibkozheno!`;
+    const url = buildShareableDeepLink(startParam);
     const wa = getWebApp();
 
     if (detectIsTelegram(wa) && typeof wa.openTelegramLink === 'function' && /^https?:\/\//i.test(url)) {
@@ -812,11 +1073,165 @@ export function initHub(options = {}) {
     }
 
     copyTextToClipboard(url).then((ok) => {
-      showToast(ok ? `Ссылка на «${game.title}» скопирована!` : `Ссылка: ?startapp=${game.id}`);
+      showToast(ok ? `Ссылка на «${fallbackLabel}» скопирована!` : `Ссылка: ${url}`);
     });
   }
 
-  // ---- Filter State ----
+  function handleShareGame(game) {
+    if (!game) return;
+    const handle = catalog?.channel?.handle || '@navaibkozheno';
+    shareDeepLink(
+      game.id,
+      `Зацени «${game.title}» прямо в Telegram от ${handle}!`,
+      game.title
+    );
+  }
+
+  function handleShareMod(mod) {
+    if (!mod) return;
+    const handle = catalog?.channel?.handle || '@navaibkozheno';
+    shareDeepLink(
+      `mod_${mod.id}`,
+      `Зацени Minecraft-мод «${mod.title}» от ${handle}!`,
+      mod.title
+    );
+  }
+
+  // ---- Mod Install Guide Modal ----
+  function appendModMetaChips(container, mod) {
+    if (!container || !mod) return;
+    if (typeof mod.edition === 'string' && mod.edition.trim()) {
+      const chip = createEl('span', 'mod-chip mod-chip--edition', mod.edition.trim());
+      if (chip) container.appendChild(chip);
+    }
+    if (typeof mod.mcVersion === 'string' && mod.mcVersion.trim()) {
+      const chip = createEl('span', 'mod-chip mod-chip--version', `MC ${mod.mcVersion.trim()}`);
+      if (chip) container.appendChild(chip);
+    }
+    if (typeof mod.loader === 'string' && mod.loader.trim()) {
+      const chip = createEl('span', 'mod-chip mod-chip--loader', mod.loader.trim());
+      if (chip) container.appendChild(chip);
+    }
+    if (typeof mod.fileSize === 'string' && mod.fileSize.trim()) {
+      const chip = createEl('span', 'mod-chip mod-chip--size', mod.fileSize.trim());
+      if (chip) container.appendChild(chip);
+    }
+  }
+
+  function openInstallModal(modOrId) {
+    const mod = typeof modOrId === 'string'
+      ? modsCatalog.mods.find((m) => m && m.id === modOrId)
+      : modOrId;
+    if (!mod || !dom.installModal) return false;
+
+    activeModalMod = mod;
+    haptic('selection');
+
+    if (dom.installTitle) {
+      dom.installTitle.textContent = mod.title || 'КАК УСТАНОВИТЬ МОД';
+    }
+
+    if (dom.installMeta) {
+      dom.installMeta.innerHTML = '';
+      appendModMetaChips(dom.installMeta, mod);
+    }
+
+    if (dom.installSteps) {
+      dom.installSteps.innerHTML = '';
+      const steps = Array.isArray(mod.installSteps) && mod.installSteps.length > 0
+        ? mod.installSteps
+        : DEFAULT_MOD_INSTALL_STEPS;
+      for (let i = 0; i < steps.length; i += 1) {
+        const text = String(steps[i] || '').trim();
+        if (!text) continue;
+        const li = createEl('li', '', text);
+        if (li) dom.installSteps.appendChild(li);
+      }
+    }
+
+    if (dom.installDownload) {
+      const safeUrl = mod.status === 'live' ? sanitizeDownloadUrl(mod.downloadUrl) : '';
+      if (safeUrl) {
+        dom.installDownload.href = safeUrl;
+        dom.installDownload.setAttribute('data-download-mod', String(mod.id));
+        toggleHidden(dom.installDownload, false);
+      } else {
+        dom.installDownload.href = '#';
+        dom.installDownload.removeAttribute('data-download-mod');
+        toggleHidden(dom.installDownload, true);
+      }
+    }
+
+    toggleHidden(dom.installModal, false);
+    return true;
+  }
+
+  function closeInstallModal() {
+    activeModalMod = null;
+    if (dom.installModal) {
+      toggleHidden(dom.installModal, true);
+    }
+  }
+
+  // ---- Focus / Highlight Specific Mod Card ----
+  function focusModCard(modId) {
+    if (!modId) return;
+    highlightedModId = modId;
+    renderCatalog();
+
+    if (highlightTimer !== null) {
+      clearTimeout(highlightTimer);
+    }
+    highlightTimer = setTimeout(() => {
+      highlightedModId = '';
+      if (dom.gamesList && typeof dom.gamesList.querySelectorAll === 'function') {
+        const highlighted = dom.gamesList.querySelectorAll('.is-highlighted');
+        for (let i = 0; i < highlighted.length; i += 1) {
+          highlighted[i].classList.remove('is-highlighted');
+        }
+      }
+      highlightTimer = null;
+    }, 2600);
+
+    if (dom.gamesList && typeof dom.gamesList.querySelector === 'function') {
+      const cards = dom.gamesList.querySelectorAll('[data-mod-id]');
+      for (let i = 0; i < cards.length; i += 1) {
+        if (cards[i].getAttribute('data-mod-id') === modId) {
+          if (typeof cards[i].scrollIntoView === 'function') {
+            try {
+              cards[i].scrollIntoView({ behavior: 'smooth', block: 'center' });
+            } catch {
+              cards[i].scrollIntoView();
+            }
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  // ---- Section & Filter State ----
+  function setSection(nextSection, { resetFilter = true } = {}) {
+    const normalized = nextSection === 'mods' ? 'mods' : 'games';
+    currentSection = normalized;
+
+    for (let i = 0; i < dom.sectionTabs.length; i += 1) {
+      const tab = dom.sectionTabs[i];
+      const val = tab.getAttribute ? tab.getAttribute('data-section') : '';
+      const active = val === normalized;
+      if (tab.classList) {
+        tab.classList.toggle('is-active', active);
+        tab.classList.toggle('active', active);
+      }
+      if (typeof tab.setAttribute === 'function') {
+        tab.setAttribute('aria-selected', active ? 'true' : 'false');
+      }
+    }
+
+    refreshStats();
+    setFilter(resetFilter ? 'all' : currentFilter);
+  }
+
   function setFilter(nextFilter) {
     const normalized = nextFilter === 'live' || nextFilter === 'voting' ? nextFilter : 'all';
     currentFilter = normalized;
@@ -834,7 +1249,7 @@ export function initHub(options = {}) {
       }
     }
 
-    renderGames();
+    renderCatalog();
   }
 
   // ---- Safe XSS-Free Game Card Rendering ----
@@ -874,7 +1289,6 @@ export function initHub(options = {}) {
         if (badge) media.appendChild(badge);
       }
 
-      // Live personal record pill overlaid bottom-left on live games
       if (isLive) {
         const st = statsByGame.get(game.id) || readGameStats(game);
         const rec = createEl('div', 'game-card__record');
@@ -907,7 +1321,6 @@ export function initHub(options = {}) {
         if (subEl) body.appendChild(subEl);
       }
 
-      // @requester Quote Chip
       const hasRequester = typeof game.requestBy === 'string' && game.requestBy.trim() !== '';
       const hasQuote = typeof game.requestQuote === 'string' && game.requestQuote.trim() !== '';
       if (hasRequester || hasQuote) {
@@ -925,7 +1338,6 @@ export function initHub(options = {}) {
         }
       }
 
-      // Tags
       if (Array.isArray(game.tags) && game.tags.length > 0) {
         const tagsRow = createEl('div', 'game-card__tags');
         if (tagsRow) {
@@ -939,7 +1351,6 @@ export function initHub(options = {}) {
         }
       }
 
-      // Actions Row
       const actions = createEl('div', 'game-card__actions');
       if (actions) {
         if (isLive) {
@@ -950,7 +1361,6 @@ export function initHub(options = {}) {
             if (typeof playLink.setAttribute === 'function') {
               playLink.setAttribute('data-play-game', String(game.id));
             }
-            // Static play SVG + safe textContent span
             playLink.innerHTML = PLAY_SVG;
             const labelSpan = createEl('span', '', 'ИГРАТЬ');
             if (labelSpan) playLink.appendChild(labelSpan);
@@ -1000,26 +1410,260 @@ export function initHub(options = {}) {
     return card;
   }
 
-  function renderGames() {
+  // ---- Safe XSS-Free Minecraft Mod Card Rendering ----
+  function createModCard(mod) {
+    const safeDownload = sanitizeDownloadUrl(mod.downloadUrl);
+    const isLive = mod.status === 'live' && Boolean(safeDownload);
+    const isVoted = !isLive && modVotedSet.has(mod.id);
+    const isHighlighted = highlightedModId !== '' && highlightedModId === mod.id;
+
+    const cardClasses = [
+      'game-card',
+      'game-card--mod',
+      'mod-card',
+      isLive ? 'game-card--live' : 'game-card--voting',
+    ];
+    if (isVoted) cardClasses.push('is-voted');
+    if (isHighlighted) cardClasses.push('is-highlighted');
+
+    const card = createEl('article', cardClasses.join(' '));
+    if (!card) return null;
+    if (typeof card.setAttribute === 'function') {
+      card.setAttribute('data-mod-id', String(mod.id || ''));
+    }
+
+    // 16:9 Media Cover + Badges
+    const media = createEl('div', 'game-card__media');
+    if (media) {
+      if (typeof mod.cover === 'string' && mod.cover.trim()) {
+        const img = createEl('img', 'game-card__cover');
+        if (img) {
+          img.src = mod.cover.trim();
+          img.alt = String(mod.title || 'Мод Minecraft');
+          img.loading = 'lazy';
+          img.decoding = 'async';
+          media.appendChild(img);
+        }
+      }
+
+      if (typeof mod.badge === 'string' && mod.badge.trim()) {
+        const badge = createEl(
+          'span',
+          `game-card__badge ${isLive ? 'game-card__badge--live' : 'game-card__badge--voting'}`,
+          mod.badge.trim()
+        );
+        if (badge) media.appendChild(badge);
+      }
+
+      if (isLive) {
+        const rec = createEl('div', 'game-card__record');
+        if (rec) {
+          const dot = createEl('span', 'game-card__record-dot');
+          if (dot) rec.appendChild(dot);
+          const label = mod.fileSize ? `ГОТОВ · ${mod.fileSize}` : 'ДОСТУПЕН ДЛЯ СКАЧИВАНИЯ';
+          rec.appendChild(createEl('span', '', label));
+          media.appendChild(rec);
+        }
+      }
+
+      card.appendChild(media);
+    }
+
+    // Card Body
+    const body = createEl('div', 'game-card__body');
+    if (body) {
+      const titleEl = createEl('h2', 'game-card__title', mod.title || mod.id);
+      if (titleEl) body.appendChild(titleEl);
+
+      if (typeof mod.subtitle === 'string' && mod.subtitle.trim()) {
+        const subEl = createEl('p', 'game-card__subtitle', mod.subtitle.trim());
+        if (subEl) body.appendChild(subEl);
+      }
+
+      // Minecraft Edition / Version / Loader / FileSize Meta Row
+      const metaRow = createEl('div', 'mod-meta-row');
+      if (metaRow) {
+        appendModMetaChips(metaRow, mod);
+        if (metaRow.children.length > 0) body.appendChild(metaRow);
+      }
+
+      // @requester Quote Chip
+      const hasRequester = typeof mod.requestBy === 'string' && mod.requestBy.trim() !== '';
+      const hasQuote = typeof mod.requestQuote === 'string' && mod.requestQuote.trim() !== '';
+      if (hasRequester || hasQuote) {
+        const quoteBox = createEl('div', 'game-card__quote');
+        if (quoteBox) {
+          if (hasRequester) {
+            const reqEl = createEl('span', 'game-card__requester', `Идея: ${mod.requestBy.trim()}`);
+            if (reqEl) quoteBox.appendChild(reqEl);
+          }
+          if (hasQuote) {
+            const txtEl = createEl('span', 'game-card__quote-text', `«${mod.requestQuote.trim()}»`);
+            if (txtEl) quoteBox.appendChild(txtEl);
+          }
+          body.appendChild(quoteBox);
+        }
+      }
+
+      // Tags
+      if (Array.isArray(mod.tags) && mod.tags.length > 0) {
+        const tagsRow = createEl('div', 'game-card__tags');
+        if (tagsRow) {
+          for (let t = 0; t < mod.tags.length; t += 1) {
+            const tagText = String(mod.tags[t] || '').trim();
+            if (!tagText) continue;
+            const tagEl = createEl('span', 'game-tag', tagText);
+            if (tagEl) tagsRow.appendChild(tagEl);
+          }
+          if (tagsRow.children.length > 0) body.appendChild(tagsRow);
+        }
+      }
+
+      // Actions Row
+      const actions = createEl('div', 'game-card__actions');
+      if (actions) {
+        if (isLive) {
+          const dlLink = createEl('a', 'btn-mod-download');
+          if (dlLink) {
+            dlLink.href = safeDownload;
+            dlLink.target = '_blank';
+            dlLink.rel = 'noopener noreferrer';
+            if (typeof dlLink.setAttribute === 'function') {
+              dlLink.setAttribute('data-download-mod', String(mod.id));
+            }
+            dlLink.innerHTML = DOWNLOAD_SVG;
+            const labelSpan = createEl('span', '', 'СКАЧАТЬ МОД');
+            if (labelSpan) dlLink.appendChild(labelSpan);
+            actions.appendChild(dlLink);
+          }
+
+          const guideBtn = createEl('button', 'btn-mod-guide', 'КАК УСТАНОВИТЬ');
+          if (guideBtn) {
+            guideBtn.type = 'button';
+            if (typeof guideBtn.setAttribute === 'function') {
+              guideBtn.setAttribute('data-guide-mod', String(mod.id));
+            }
+            actions.appendChild(guideBtn);
+          }
+
+          const shareBtn = createEl('button', 'btn-hub-share');
+          if (shareBtn) {
+            shareBtn.type = 'button';
+            if (typeof shareBtn.setAttribute === 'function') {
+              shareBtn.setAttribute('data-share-mod', String(mod.id));
+              shareBtn.setAttribute('aria-label', `Поделиться модом ${mod.title || ''}`);
+            }
+            shareBtn.innerHTML = SHARE_SVG;
+            actions.appendChild(shareBtn);
+          }
+        } else {
+          const totalVotes = sanitizeInt(mod.baseVotes, 0) + (isVoted ? 1 : 0);
+          const voteBtn = createEl('button', isVoted ? 'btn-hub-vote is-voted' : 'btn-hub-vote');
+          if (voteBtn) {
+            voteBtn.type = 'button';
+            if (typeof voteBtn.setAttribute === 'function') {
+              voteBtn.setAttribute('data-vote-mod', String(mod.id));
+              voteBtn.setAttribute('aria-pressed', isVoted ? 'true' : 'false');
+            }
+
+            const leftWrap = createEl('span', 'btn-hub-vote__left');
+            if (leftWrap) {
+              const arrow = createEl('span', 'vote-arrow', '▲');
+              const label = createEl('span', '', isVoted ? 'ГОЛОС УЧТЁН' : 'ХОЧУ ЭТОТ МОД');
+              if (arrow) leftWrap.appendChild(arrow);
+              if (label) leftWrap.appendChild(label);
+              voteBtn.appendChild(leftWrap);
+            }
+
+            const countBadge = createEl('span', 'vote-count', formatNumber(totalVotes));
+            if (countBadge) voteBtn.appendChild(countBadge);
+            actions.appendChild(voteBtn);
+          }
+
+          const shareBtn = createEl('button', 'btn-hub-share');
+          if (shareBtn) {
+            shareBtn.type = 'button';
+            if (typeof shareBtn.setAttribute === 'function') {
+              shareBtn.setAttribute('data-share-mod', String(mod.id));
+              shareBtn.setAttribute('aria-label', `Поделиться модом ${mod.title || ''}`);
+            }
+            shareBtn.innerHTML = SHARE_SVG;
+            actions.appendChild(shareBtn);
+          }
+        }
+        body.appendChild(actions);
+      }
+
+      card.appendChild(body);
+    }
+
+    return card;
+  }
+
+  function createEmptyModsDownloadCard() {
+    const card = createEl('div', 'hub-empty-card');
+    if (!card) return null;
+
+    const title = createEl('h3', 'hub-empty-title', 'ПЕРВЫЙ МОД УЖЕ СОБИРАЕТСЯ');
+    const desc = createEl(
+      'p',
+      'hub-empty-desc',
+      'Первый мод уже собирается — проголосуй за идею или предложи свой мод в @navaibkozheno!'
+    );
+    const actions = createEl('div', 'hub-empty-actions');
+
+    if (actions) {
+      const btnAll = createEl('button', 'btn-hub-play', 'Все моды');
+      if (btnAll) {
+        btnAll.type = 'button';
+        btnAll.setAttribute('data-action', 'show-all-mods');
+        actions.appendChild(btnAll);
+      }
+
+      const btnSuggest = createEl('button', 'btn-mod-guide', 'Предложить мод в ТГ');
+      if (btnSuggest) {
+        btnSuggest.type = 'button';
+        btnSuggest.setAttribute('data-action', 'suggest-mod');
+        actions.appendChild(btnSuggest);
+      }
+    }
+
+    if (title) card.appendChild(title);
+    if (desc) card.appendChild(desc);
+    if (actions) card.appendChild(actions);
+    return card;
+  }
+
+  function renderCatalog() {
     const listEl = dom.gamesList;
     if (!listEl) return;
 
-    const filtered = catalog.games.filter((game) => {
-      if (!game) return false;
-      if (currentFilter === 'live') return game.status === 'live';
-      if (currentFilter === 'voting') return game.status !== 'live';
+    const isMods = currentSection === 'mods';
+    const sourceItems = isMods ? modsCatalog.mods : catalog.games;
+
+    const filtered = sourceItems.filter((item) => {
+      if (!item) return false;
+      if (currentFilter === 'live') return item.status === 'live';
+      if (currentFilter === 'voting') return item.status !== 'live';
       return true;
     });
 
     listEl.innerHTML = '';
 
     if (filtered.length === 0) {
+      if (isMods && currentFilter === 'live') {
+        const emptyCard = createEmptyModsDownloadCard();
+        if (emptyCard) listEl.appendChild(emptyCard);
+        return;
+      }
       const empty = createEl(
         'div',
         'hub-empty',
-        currentFilter === 'live'
-          ? 'Скоро здесь появятся новые игры!'
-          : 'Игры в этой категории пока отсутствуют'
+        isMods
+          ? 'Моды в этой категории скоро появятся!'
+          : (currentFilter === 'live'
+            ? 'Скоро здесь появятся новые игры!'
+            : 'Игры в этой категории пока отсутствуют')
       );
       if (empty) listEl.appendChild(empty);
       return;
@@ -1030,7 +1674,7 @@ export function initHub(options = {}) {
       : null;
 
     for (let i = 0; i < filtered.length; i += 1) {
-      const card = createGameCard(filtered[i]);
+      const card = isMods ? createModCard(filtered[i]) : createGameCard(filtered[i]);
       if (!card) continue;
       if (frag) frag.appendChild(card);
       else listEl.appendChild(card);
@@ -1042,12 +1686,25 @@ export function initHub(options = {}) {
   function renderCatalogError(errMsg) {
     if (!dom.gamesList) return;
     dom.gamesList.innerHTML = '';
-    const box = createEl('div', 'hub-error', errMsg || 'Не удалось загрузить каталог игр');
+    const box = createEl('div', 'hub-error', errMsg || 'Не удалось загрузить каталог');
     if (box) dom.gamesList.appendChild(box);
   }
 
   // ---- Event Wiring ----
   function wireDomEvents() {
+    for (let i = 0; i < dom.sectionTabs.length; i += 1) {
+      const tab = dom.sectionTabs[i];
+      if (!tab || typeof tab.addEventListener !== 'function') continue;
+      const onClick = () => {
+        const next = tab.getAttribute ? tab.getAttribute('data-section') : 'games';
+        if (next === currentSection) return;
+        haptic('selection');
+        setSection(next || 'games', { resetFilter: true });
+      };
+      tab.addEventListener('click', onClick);
+      cleanups.push(() => tab.removeEventListener('click', onClick));
+    }
+
     for (let i = 0; i < dom.filterPills.length; i += 1) {
       const pill = dom.filterPills[i];
       if (!pill || typeof pill.addEventListener !== 'function') continue;
@@ -1075,18 +1732,62 @@ export function initHub(options = {}) {
           return;
         }
 
-        const shareBtn = target.closest('[data-share-game]');
-        if (shareBtn) {
-          const gameId = shareBtn.getAttribute('data-share-game');
+        const shareGameBtn = target.closest('[data-share-game]');
+        if (shareGameBtn) {
+          const gameId = shareGameBtn.getAttribute('data-share-game');
           const game = catalog.games.find((g) => g && g.id === gameId);
           if (game) handleShareGame(game);
           return;
         }
 
-        const voteBtn = target.closest('[data-vote-game]');
-        if (voteBtn) {
-          const gameId = voteBtn.getAttribute('data-vote-game');
+        const voteGameBtn = target.closest('[data-vote-game]');
+        if (voteGameBtn) {
+          const gameId = voteGameBtn.getAttribute('data-vote-game');
           if (gameId) toggleVote(gameId);
+          return;
+        }
+
+        const dlModLink = target.closest('[data-download-mod]');
+        if (dlModLink) {
+          const modId = dlModLink.getAttribute('data-download-mod');
+          if (modId) {
+            if (typeof e.preventDefault === 'function') e.preventDefault();
+            downloadMod(modId);
+          }
+          return;
+        }
+
+        const guideModBtn = target.closest('[data-guide-mod]');
+        if (guideModBtn) {
+          const modId = guideModBtn.getAttribute('data-guide-mod');
+          if (modId) openInstallModal(modId);
+          return;
+        }
+
+        const shareModBtn = target.closest('[data-share-mod]');
+        if (shareModBtn) {
+          const modId = shareModBtn.getAttribute('data-share-mod');
+          const mod = modsCatalog.mods.find((m) => m && m.id === modId);
+          if (mod) handleShareMod(mod);
+          return;
+        }
+
+        const voteModBtn = target.closest('[data-vote-mod]');
+        if (voteModBtn) {
+          const modId = voteModBtn.getAttribute('data-vote-mod');
+          if (modId) toggleModVote(modId);
+          return;
+        }
+
+        const actionBtn = target.closest('[data-action]');
+        if (actionBtn) {
+          const action = actionBtn.getAttribute('data-action');
+          if (action === 'show-all-mods') {
+            haptic('selection');
+            setFilter('all');
+          } else if (action === 'suggest-mod') {
+            openChannel();
+          }
         }
       };
       dom.gamesList.addEventListener('click', onListClick);
@@ -1103,7 +1804,8 @@ export function initHub(options = {}) {
       const onCopy = () => {
         haptic('success');
         const firstLive = catalog.games.find((g) => g && g.status === 'live');
-        const link = buildShareableDeepLink(firstLive ? firstLive.id : 'bridge_rush');
+        const param = currentSection === 'mods' ? 'mods' : (firstLive ? firstLive.id : 'bridge_rush');
+        const link = buildShareableDeepLink(param);
         copyTextToClipboard(link).then((ok) => {
           showToast(ok ? 'Прямая ссылка скопирована!' : `Ссылка: ${link}`);
         });
@@ -1112,21 +1814,57 @@ export function initHub(options = {}) {
       cleanups.push(() => dom.btnCopyDeeplink.removeEventListener('click', onCopy));
     }
 
+    // Install Guide Modal Controls
+    if (dom.installClose && typeof dom.installClose.addEventListener === 'function') {
+      dom.installClose.addEventListener('click', closeInstallModal);
+      cleanups.push(() => dom.installClose.removeEventListener('click', closeInstallModal));
+    }
+    if (dom.installOk && typeof dom.installOk.addEventListener === 'function') {
+      dom.installOk.addEventListener('click', closeInstallModal);
+      cleanups.push(() => dom.installOk.removeEventListener('click', closeInstallModal));
+    }
+    if (dom.installDownload && typeof dom.installDownload.addEventListener === 'function') {
+      const onModalDownload = (e) => {
+        if (activeModalMod) {
+          if (typeof e.preventDefault === 'function') e.preventDefault();
+          downloadMod(activeModalMod);
+        }
+      };
+      dom.installDownload.addEventListener('click', onModalDownload);
+      cleanups.push(() => dom.installDownload.removeEventListener('click', onModalDownload));
+    }
+    if (dom.installModal && typeof dom.installModal.addEventListener === 'function') {
+      const onBackdropClick = (e) => {
+        if (e && e.target === dom.installModal) {
+          closeInstallModal();
+        }
+      };
+      dom.installModal.addEventListener('click', onBackdropClick);
+      cleanups.push(() => dom.installModal.removeEventListener('click', onBackdropClick));
+    }
+
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       const onResume = () => {
         if (!ready) return;
         hideRedirectSplash();
-        loadVotes();
+        loadAllVotes();
         refreshStats();
-        renderGames();
+        renderCatalog();
+      };
+      const onKeyDown = (e) => {
+        if (e && e.key === 'Escape' && dom.installModal && !dom.installModal.classList.contains('hidden')) {
+          closeInstallModal();
+        }
       };
       window.addEventListener('pageshow', onResume);
       window.addEventListener('focus', onResume);
       window.addEventListener('storage', onResume);
+      window.addEventListener('keydown', onKeyDown);
       cleanups.push(() => {
         window.removeEventListener('pageshow', onResume);
         window.removeEventListener('focus', onResume);
         window.removeEventListener('storage', onResume);
+        window.removeEventListener('keydown', onKeyDown);
       });
     }
 
@@ -1134,9 +1872,9 @@ export function initHub(options = {}) {
       const onVis = () => {
         if (ready && document.visibilityState === 'visible') {
           hideRedirectSplash();
-          loadVotes();
+          loadAllVotes();
           refreshStats();
-          renderGames();
+          renderCatalog();
         }
       };
       document.addEventListener('visibilitychange', onVis);
@@ -1145,7 +1883,7 @@ export function initHub(options = {}) {
   }
 
   // ---- Catalog Loading & Boot Sequence ----
-  async function loadCatalog() {
+  async function loadGamesCatalog() {
     if (options.catalog && typeof options.catalog === 'object') {
       return options.catalog;
     }
@@ -1161,16 +1899,48 @@ export function initHub(options = {}) {
     return resp.json();
   }
 
-  function applyCatalog(raw) {
-    if (raw && typeof raw === 'object') {
-      if (raw.channel && typeof raw.channel === 'object') {
-        catalog.channel = { ...catalog.channel, ...raw.channel };
+  async function loadModsCatalog() {
+    if (options.modsCatalog && typeof options.modsCatalog === 'object') {
+      return options.modsCatalog;
+    }
+    if (options.catalog && !options.modsUrl && !options.fetch) {
+      return { schemaVersion: 1, mods: [] };
+    }
+    const fetchFn = options.fetch || (typeof fetch === 'function' ? fetch : null);
+    if (!fetchFn) {
+      return { schemaVersion: 1, mods: [] };
+    }
+    const url = options.modsUrl || './mods.json';
+    try {
+      const resp = await fetchFn(url, { cache: 'no-store' });
+      if (!resp || !resp.ok) {
+        return { schemaVersion: 1, mods: [] };
       }
-      if (Array.isArray(raw.games)) {
-        catalog.games = raw.games.filter((g) => g && typeof g === 'object' && typeof g.id === 'string');
+      return await resp.json();
+    } catch {
+      return { schemaVersion: 1, mods: [] };
+    }
+  }
+
+  function applyCatalogs(rawGames, rawMods) {
+    if (rawGames && typeof rawGames === 'object') {
+      if (rawGames.channel && typeof rawGames.channel === 'object') {
+        catalog.channel = { ...catalog.channel, ...rawGames.channel };
       }
-      if (Number.isFinite(raw.schemaVersion)) {
-        catalog.schemaVersion = raw.schemaVersion;
+      if (Array.isArray(rawGames.games)) {
+        catalog.games = rawGames.games.filter((g) => g && typeof g === 'object' && typeof g.id === 'string');
+      }
+      if (Number.isFinite(rawGames.schemaVersion)) {
+        catalog.schemaVersion = rawGames.schemaVersion;
+      }
+    }
+
+    if (rawMods && typeof rawMods === 'object') {
+      if (Array.isArray(rawMods.mods)) {
+        modsCatalog.mods = rawMods.mods.filter((m) => m && typeof m === 'object' && typeof m.id === 'string');
+      }
+      if (Number.isFinite(rawMods.schemaVersion)) {
+        modsCatalog.schemaVersion = rawMods.schemaVersion;
       }
     }
 
@@ -1186,6 +1956,10 @@ export function initHub(options = {}) {
     if (toastTimer !== null) {
       clearTimeout(toastTimer);
       toastTimer = null;
+    }
+    if (highlightTimer !== null) {
+      clearTimeout(highlightTimer);
+      highlightTimer = null;
     }
     while (cleanups.length > 0) {
       const fn = cleanups.pop();
@@ -1204,27 +1978,50 @@ export function initHub(options = {}) {
 
   // ---- Execute Boot ----
   initTelegram();
-  loadVotes();
+  loadAllVotes();
   wireDomEvents();
 
-  // If an unconsumed deep-link param is present on load, display splash immediately to prevent Hub flash
+  // Only show full-screen redirect splash when an unconsumed game deep-link will leave the Hub
   const initialDeepLinkInfo = extractDeepLinkInfo();
-  if (!options.disableAutoRedirect && shouldAutoRedirect(initialDeepLinkInfo)) {
+  if (
+    !options.disableAutoRedirect &&
+    shouldAutoRedirect(initialDeepLinkInfo) &&
+    !isInHubSectionParam(initialDeepLinkInfo.param)
+  ) {
     showRedirectSplash('');
   }
 
-  const readyPromise = loadCatalog()
-    .then((raw) => {
-      applyCatalog(raw);
+  const readyPromise = Promise.all([loadGamesCatalog(), loadModsCatalog()])
+    .then(([rawGames, rawMods]) => {
+      applyCatalogs(rawGames, rawMods);
       refreshStats();
       ready = true;
 
-      // Instant Deep-Link Router (prevents Telegram sessionStorage start_param redirect loops)
+      let initialSection = 'games';
+      let initialFocusModId = '';
+
       if (!options.disableAutoRedirect) {
         const info = extractDeepLinkInfo();
         if (shouldAutoRedirect(info)) {
           const route = resolveDeepLink(info.param);
-          if (route && route.isLive && route.targetUrl) {
+          if (route && route.kind === 'section') {
+            if (info.source === 'telegram') {
+              markStartParamConsumed(info.param);
+            }
+            initialSection = route.section;
+            hideRedirectSplash();
+          } else if (route && route.kind === 'mod') {
+            if (info.source === 'telegram') {
+              markStartParamConsumed(info.param);
+            }
+            initialSection = 'mods';
+            hideRedirectSplash();
+            if (route.mod) {
+              initialFocusModId = route.mod.id;
+            } else {
+              showToast('Мод не найден — посмотри каталог ниже!');
+            }
+          } else if (route && route.kind === 'game' && route.isLive && route.targetUrl) {
             if (info.source === 'telegram') {
               markStartParamConsumed(info.param);
             } else {
@@ -1236,13 +2033,14 @@ export function initHub(options = {}) {
             showRedirectSplash(route.game.title);
             navigateToUrl(route.targetUrl, true);
             return api;
-          }
-          hideRedirectSplash();
-          if (route && route.game && !route.isLive) {
-            if (info.source === 'telegram') {
-              markStartParamConsumed(info.param);
+          } else {
+            hideRedirectSplash();
+            if (route && route.game && !route.isLive) {
+              if (info.source === 'telegram') {
+                markStartParamConsumed(info.param);
+              }
+              showToast(`«${route.game.title}» скоро выйдет — голосуй ниже!`);
             }
-            showToast(`«${route.game.title}» скоро выйдет — голосуй ниже!`);
           }
         } else {
           hideRedirectSplash();
@@ -1251,21 +2049,24 @@ export function initHub(options = {}) {
         hideRedirectSplash();
       }
 
-      setFilter('all');
+      setSection(initialSection, { resetFilter: true });
+      if (initialFocusModId) {
+        focusModCard(initialFocusModId);
+      }
       return api;
     })
     .catch((err) => {
       hideRedirectSplash();
       ready = true;
-      renderCatalogError('Не удалось загрузить список игр. Обнови страницу.');
+      renderCatalogError('Не удалось загрузить каталог. Обнови страницу.');
       if (typeof console !== 'undefined' && console.error) {
-        console.error('[Hub] Failed to load games.json:', err);
+        console.error('[Hub] Failed to load catalog:', err);
       }
       return api;
     });
 
   const api = {
-    version: 1,
+    version: 2,
     get ready() {
       return ready;
     },
@@ -1275,12 +2076,21 @@ export function initHub(options = {}) {
     },
     getCatalog: () => catalog,
     getGames: () => catalog.games.slice(),
+    getModsCatalog: () => modsCatalog,
+    getMods: () => modsCatalog.mods.slice(),
+    getSection: () => currentSection,
+    setSection,
     getFilter: () => currentFilter,
     setFilter,
     getStats: () => refreshStats(),
     refreshStats,
     getVotes: () => Array.from(votedSet),
     toggleVote,
+    getModVotes: () => Array.from(modVotedSet),
+    toggleModVote,
+    openInstallModal,
+    closeInstallModal,
+    downloadMod,
     resolveDeepLink,
     buildGameUrl: (gameOrId, extraSearch) => {
       const g = typeof gameOrId === 'string'
