@@ -1,5 +1,5 @@
 # Local dev / promo drafts (not needed in GitHub Pages repo)
-episode_01_*/
+episode_*/
 __pycache__/
 *.pyc
 .DS_Store

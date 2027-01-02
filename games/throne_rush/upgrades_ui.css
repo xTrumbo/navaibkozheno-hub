@@ -1,0 +1,741 @@
+/* ==========================================================================
+   ВОЙНА ЗА ТРОН — UPGRADES MODAL, ROYAL RALLY SKILL & 2D VFX POPUPS
+   Aesthetic: Brutal TG Minimal (#0A0A0D / #14151A / #C6FF2E / #FFD23F)
+   Performance: Mobile 60 FPS matte UI (zero GPU blur or shadow filters)
+   ========================================================================== */
+
+/* ==================== 2D FLOATING VFX POPUPS (.tr-popup) ==================== */
+.tr-popup-layer,
+#tr-popups,
+#vfx-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 16;
+  pointer-events: none;
+  overflow: hidden;
+  contain: layout style paint;
+}
+
+.tr-popup {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  white-space: nowrap;
+  font-family: var(--font-sans, 'Montserrat', 'Inter', 'SF Pro Display', 'Segoe UI', 'Roboto', system-ui, sans-serif);
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  color: var(--white, #FAFCFF);
+  text-shadow:
+    0 2px 0 #0A0A0D,
+    1px 1px 0 #0A0A0D,
+    -1px 1px 0 #0A0A0D,
+    0 -1px 0 #0A0A0D;
+  will-change: transform, opacity;
+}
+
+.tr-popup--coin {
+  font-size: 14px;
+  color: var(--gold, #FFD23F);
+}
+
+.tr-popup--build,
+.tr-popup--upgrade {
+  font-size: 17px;
+  color: var(--lime, #C6FF2E);
+}
+
+.tr-popup--skill,
+.tr-popup--rally {
+  font-size: 18px;
+  color: var(--gold, #FFD23F);
+}
+
+.tr-popup--boss {
+  font-size: 19px;
+  color: var(--crimson, #FF2B55);
+}
+
+.tr-popup--dmg {
+  font-size: 13px;
+  color: var(--white, #FAFCFF);
+}
+
+.tr-popup--crit {
+  font-size: 16px;
+  color: var(--gold, #FFD23F);
+}
+
+/* ==================== ROYAL RALLY SKILL BUTTON (#btn-rally «ЗА ТРОН!») ==================== */
+/* Positioned cleanly left of #btn-whirlwind (right: 14px, 74x74) and below #hud-tutorial (bottom: 104px) */
+#btn-rally,
+.btn-rally {
+  position: absolute;
+  right: calc(98px + var(--safe-right, 0px));
+  bottom: calc(20px + var(--inset-bottom, 0px));
+  width: 68px;
+  height: 68px;
+  min-width: 68px;
+  min-height: 68px;
+  padding: 4px;
+  border-radius: 19px;
+  border: 2px solid var(--gold, #FFD23F);
+  background: var(--bg-matte-strong, rgba(10, 12, 18, 0.95));
+  color: var(--gold, #FFD23F);
+  font-family: var(--font-sans, 'Montserrat', 'Inter', 'SF Pro Display', 'Segoe UI', system-ui, sans-serif);
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  pointer-events: auto;
+  cursor: pointer;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.58);
+  transition: transform 90ms ease, border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+  z-index: 24;
+}
+
+#btn-rally.is-ready,
+.btn-rally.is-ready {
+  background: var(--gold, #FFD23F);
+  color: var(--lime-ink, #0A0C10);
+  border-color: var(--white, #FAFCFF);
+  box-shadow: 0 4px 0 var(--gold-deep, #D98F16), 0 10px 22px rgba(0, 0, 0, 0.55);
+}
+
+#btn-rally.is-active,
+#btn-rally.active,
+.btn-rally.is-active {
+  background: var(--lime, #C6FF2E);
+  color: var(--lime-ink, #0A0C10);
+  border-color: var(--gold, #FFD23F);
+  box-shadow: 0 4px 0 var(--lime-dim, #9AD114), 0 10px 24px rgba(0, 0, 0, 0.58);
+  animation: trRallyPulse 480ms ease-in-out infinite alternate;
+}
+
+#btn-rally.is-cooldown,
+#btn-rally:disabled,
+.btn-rally.is-cooldown {
+  border-color: var(--border-bright, #363A48);
+  color: var(--mono-gray, #A5AFBE);
+  background: var(--bg-matte, rgba(12, 14, 20, 0.90));
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+#btn-rally:active:not(:disabled),
+.btn-rally:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.rally-cd-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0%;
+  background: rgba(255, 210, 63, 0.24);
+  pointer-events: none;
+  transition: height 90ms linear;
+}
+
+.rally-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  line-height: 1;
+}
+
+.rally-icon {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+}
+
+.rally-label {
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.rally-cd-text {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 12, 18, 0.74);
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, Consolas, monospace);
+  font-size: 17px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: var(--white, #FAFCFF);
+}
+
+/* ==================== MENU / RESULT UPGRADES TRIGGER BUTTON ==================== */
+#btn-upgrades,
+.btn-upgrades {
+  position: relative;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: var(--radius-md, 14px);
+  border: 1.5px solid rgba(255, 210, 63, 0.55);
+  background: var(--bg-surface, #14151A);
+  color: var(--white, #FAFCFF);
+  font-family: var(--font-sans, 'Montserrat', 'Inter', 'SF Pro Display', 'Segoe UI', system-ui, sans-serif);
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: transform 90ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+
+#btn-upgrades svg,
+.btn-upgrades svg {
+  width: 18px;
+  height: 18px;
+  color: var(--gold, #FFD23F);
+  flex-shrink: 0;
+}
+
+#btn-upgrades:hover,
+.btn-upgrades:hover {
+  border-color: var(--gold, #FFD23F);
+  background: var(--bg-surface-elevated, #1B1D24);
+}
+
+#btn-upgrades:active,
+.btn-upgrades:active {
+  transform: scale(0.97);
+}
+
+.upgrades-badge-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lime, #C6FF2E);
+  flex-shrink: 0;
+}
+
+/* ==================== UPGRADES MODAL (#modal-upgrades «ПРОКАЧКА КОРОЛЯ») ==================== */
+#modal-upgrades {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding:
+    calc(16px + var(--inset-top, 0px))
+    calc(14px + var(--safe-right, 0px))
+    calc(16px + var(--inset-bottom, 0px))
+    calc(14px + var(--safe-left, 0px));
+  background: rgba(6, 6, 8, 0.88);
+  animation: trFadeIn 150ms ease;
+}
+
+#modal-upgrades .modal-card,
+.upgrades-card {
+  position: relative;
+  width: 100%;
+  max-width: 390px;
+  max-height: min(84dvh, 660px);
+  border-radius: var(--radius-xl, 22px);
+  background: var(--bg-surface, #14151A);
+  border: 1px solid var(--border-bright, #363A48);
+  box-shadow: 0 24px 58px rgba(0, 0, 0, 0.86);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  animation: trModalPopIn 210ms cubic-bezier(0.2, 1.25, 0.3, 1);
+}
+
+#modal-upgrades .modal-card::before,
+.upgrades-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--gold, #FFD23F) 0%, var(--lime, #C6FF2E) 100%);
+}
+
+.upgrades-header,
+#modal-upgrades .modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 16px 14px 13px 16px;
+  border-bottom: 1px solid var(--border-subtle, #242630);
+  background: var(--bg-surface, #14151A);
+  flex-shrink: 0;
+}
+
+.upgrades-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.upgrades-kicker {
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, Consolas, monospace);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold, #FFD23F);
+  line-height: 1;
+}
+
+.upgrades-title,
+#modal-upgrades .modal-title {
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--white, #FAFCFF);
+  line-height: 1.1;
+}
+
+.upgrades-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.upgrades-coins-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 11px 4px 8px;
+  border-radius: 999px;
+  background: var(--bg-black, #0A0A0D);
+  border: 1.5px solid rgba(255, 210, 63, 0.55);
+  color: var(--gold, #FFD23F);
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, Consolas, monospace);
+  font-size: 13px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.upgrades-coins-pill svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+#btn-upgrades-close,
+.upgrades-close,
+#modal-upgrades .modal-close {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle, #242630);
+  background: var(--bg-black, #0A0A0D);
+  color: var(--white, #FAFCFF);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: transform 90ms ease, border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+
+#btn-upgrades-close svg,
+.upgrades-close svg,
+#modal-upgrades .modal-close svg {
+  width: 18px;
+  height: 18px;
+}
+
+#btn-upgrades-close:hover,
+.upgrades-close:hover,
+#modal-upgrades .modal-close:hover {
+  border-color: var(--lime, #C6FF2E);
+  color: var(--lime, #C6FF2E);
+  background: rgba(198, 255, 46, 0.08);
+}
+
+#btn-upgrades-close:active,
+.upgrades-close:active,
+#modal-upgrades .modal-close:active {
+  transform: scale(0.92);
+}
+
+/* Scrollable Upgrade Cards List */
+#upgrades-list,
+.upgrades-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-bright, #363A48) transparent;
+}
+
+#upgrades-list::-webkit-scrollbar,
+.upgrades-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+#upgrades-list::-webkit-scrollbar-track,
+.upgrades-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+#upgrades-list::-webkit-scrollbar-thumb,
+.upgrades-list::-webkit-scrollbar-thumb {
+  background: var(--border-bright, #363A48);
+  border-radius: 999px;
+}
+
+/* Individual Upgrade Card */
+.upgrade-item,
+.upgrade-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 10px;
+  border-radius: var(--radius-md, 14px);
+  background: var(--bg-black, #0A0A0D);
+  border: 1px solid var(--border-subtle, #242630);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.upgrade-item:hover,
+.upgrade-card:hover {
+  border-color: rgba(198, 255, 46, 0.42);
+}
+
+.upgrade-item.is-maxed,
+.upgrade-card.is-maxed {
+  border-color: rgba(255, 210, 63, 0.45);
+  background: rgba(255, 210, 63, 0.05);
+}
+
+.upgrade-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--bg-surface, #14151A);
+  border: 1px solid var(--border-subtle, #242630);
+  color: var(--gold, #FFD23F);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 18px;
+}
+
+.upgrade-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.upgrade-item.is-maxed .upgrade-icon,
+.upgrade-card.is-maxed .upgrade-icon {
+  border-color: rgba(255, 210, 63, 0.55);
+  background: rgba(255, 210, 63, 0.12);
+}
+
+.upgrade-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.upgrade-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 4px;
+  row-gap: 2px;
+}
+
+.upgrade-name,
+.upgrade-title {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  color: var(--white, #FAFCFF);
+  line-height: 1.2;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: break-word;
+}
+
+.upgrade-level {
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, Consolas, monospace);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--lime, #C6FF2E);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.upgrade-item.is-maxed .upgrade-level,
+.upgrade-card.is-maxed .upgrade-level {
+  color: var(--gold, #FFD23F);
+}
+
+.upgrade-desc,
+.upgrade-bonus {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mono-gray, #A5AFBE);
+  line-height: 1.28;
+}
+
+/* Level Progress Pips */
+.upgrade-dots,
+.upgrade-pips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.upgrade-dot,
+.upgrade-pip {
+  width: 14px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--border-subtle, #242630);
+}
+
+.upgrade-dot.filled,
+.upgrade-dot.is-filled,
+.upgrade-dot.active,
+.upgrade-pip.filled,
+.upgrade-pip.is-filled,
+.upgrade-pip.active {
+  background: var(--lime, #C6FF2E);
+}
+
+.upgrade-item.is-maxed .upgrade-dot.filled,
+.upgrade-item.is-maxed .upgrade-dot.is-filled,
+.upgrade-card.is-maxed .upgrade-dot.filled,
+.upgrade-card.is-maxed .upgrade-dot.is-filled,
+.upgrade-item.is-maxed .upgrade-pip.filled,
+.upgrade-card.is-maxed .upgrade-pip.filled {
+  background: var(--gold, #FFD23F);
+}
+
+/* Buy Button (>= 44px tap target) */
+.btn-upgrade-buy,
+.upgrade-buy-btn {
+  flex-shrink: 0;
+  min-width: 80px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 11px;
+  border: none;
+  background: var(--lime, #C6FF2E);
+  color: var(--lime-ink, #0A0C10);
+  font-family: var(--font-sans, 'Montserrat', 'Inter', 'SF Pro Display', 'Segoe UI', system-ui, sans-serif);
+  font-size: 13px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  box-shadow: 0 3px 0 var(--lime-dim, #9AD114);
+  transition: transform 90ms ease, background-color 130ms ease, color 130ms ease;
+}
+
+.btn-upgrade-buy svg,
+.upgrade-buy-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.btn-upgrade-buy:active:not(:disabled),
+.upgrade-buy-btn:active:not(:disabled) {
+  transform: translateY(2px) scale(0.95);
+  box-shadow: 0 1px 0 var(--lime-dim, #9AD114);
+}
+
+.btn-upgrade-buy:disabled,
+.btn-upgrade-buy.is-disabled,
+.btn-upgrade-buy.cant-afford,
+.upgrade-buy-btn:disabled,
+.upgrade-buy-btn.is-disabled,
+.upgrade-buy-btn.cant-afford {
+  background: var(--bg-surface-elevated, #1B1D24);
+  color: var(--text-dim, #7C8496);
+  border: 1px solid var(--border-subtle, #242630);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.btn-upgrade-buy.is-maxed,
+.btn-upgrade-buy.maxed,
+.upgrade-buy-btn.is-maxed,
+.upgrade-buy-btn.maxed {
+  background: rgba(255, 210, 63, 0.14);
+  color: var(--gold, #FFD23F);
+  border: 1px solid rgba(255, 210, 63, 0.5);
+  box-shadow: none;
+  cursor: default;
+}
+
+.upgrades-footer {
+  padding: 10px 14px 14px;
+  border-top: 1px solid var(--border-subtle, #242630);
+  background: rgba(10, 10, 13, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.upgrades-footer-hint {
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, Consolas, monospace);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-dim, #7C8496);
+  letter-spacing: 0.04em;
+}
+
+/* ==================== KEYFRAMES (TRANSFORM & OPACITY ONLY) ==================== */
+@keyframes trRallyPulse {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes trModalPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.93) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes trFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ==================== COMPACT MOBILE TUNING (<= 400px & <= 360px) ==================== */
+@media (max-width: 400px) {
+  .upgrade-name,
+  .upgrade-title {
+    font-size: 12.5px;
+  }
+}
+
+@media (max-width: 360px) {
+  #btn-rally,
+  .btn-rally {
+    right: calc(92px + var(--safe-right, 0px));
+    bottom: calc(18px + var(--inset-bottom, 0px));
+    width: 62px;
+    height: 62px;
+    min-width: 62px;
+    min-height: 62px;
+    border-radius: 17px;
+  }
+
+  .rally-icon {
+    width: 21px;
+    height: 21px;
+  }
+
+  .rally-label {
+    font-size: 8.5px;
+  }
+
+  .upgrade-item,
+  .upgrade-card {
+    padding: 10px;
+    gap: 8px;
+  }
+
+  .upgrade-icon {
+    width: 36px;
+    height: 36px;
+  }
+
+  .upgrade-name,
+  .upgrade-title {
+    font-size: 12.5px;
+  }
+
+  .btn-upgrade-buy,
+  .upgrade-buy-btn {
+    min-width: 76px;
+    padding: 0 9px;
+    font-size: 12px;
+  }
+}
+
+/* ==================== REDUCED MOTION ==================== */
+@media (prefers-reduced-motion: reduce) {
+  #btn-rally.is-active,
+  #btn-rally.active,
+  .btn-rally.is-active {
+    animation: none !important;
+  }
+}

@@ -23,10 +23,24 @@
       "statsKey": "navaibkozheno_bridge_rush:bridge_rush_meta_v1"
     },
     {
-      "id": "gd_reverse",
+      "id": "throne_rush",
       "episode": 2,
+      "status": "live",
+      "badge": "ВЫПУСК #2 · 3D",
+      "title": "ВОЙНА ЗА ТРОН",
+      "subtitle": "Отбивайся от моря из 400 красных врагов, собирай золото и строй башни прямо в бою!",
+      "requestBy": "@artem_king",
+      "requestQuote": "сделай ту самую игру из рекламы с королём, золотыми монетами и толпой красных челиков",
+      "path": "./games/throne_rush/index.html?hub=1",
+      "cover": "./hub_assets/card_throne_rush.png",
+      "tags": ["3D", "60 FPS", "ОСАДА"],
+      "statsKey": "navaibkozheno_throne_rush:meta_v1"
+    },
+    {
+      "id": "gd_reverse",
+      "episode": 3,
       "status": "voting",
-      "badge": "ВЫПУСК #2 · ГОЛОСОВАНИЕ",
+      "badge": "ВЫПУСК #3 · ГОЛОСОВАНИЕ",
       "title": "GEOMETRY DASH НАОБОРОТ",
       "subtitle": "ИИ-бот пытается пройти уровень, а ты сам ставишь ему шипы и пилы.",
       "requestBy": "@artem_gd",
