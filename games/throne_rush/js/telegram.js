@@ -22,14 +22,26 @@ const HAPTIC_COOLDOWNS_MS = Object.freeze({
   error: 180,
 });
 
+const DEFAULT_UPGRADES = Object.freeze({
+  sword: 0,
+  magnet: 0,
+  archers: 0,
+  keep: 0,
+  start_gold: 0,
+  armor: 0,
+});
+
 const DEFAULT_META = Object.freeze({
   version: 1,
   coins: 0,
   bestScore: 0,
   bestWave: 1,
   bestLevel: 1,
+  bestCombo: 0,
   totalKills: 0,
+  totalBossesKilled: 0,
   runsPlayed: 0,
+  upgrades: DEFAULT_UPGRADES,
   updatedAt: 0,
 });
 
@@ -125,32 +137,36 @@ function sanitizeMeta(raw) {
     sanitizeInt(src.bestWave, 1, 1),
     sanitizeInt(src.bestLevel, 1, 1)
   );
-  const preservedUpgrades =
+  const srcUpgrades =
     src.upgrades && typeof src.upgrades === 'object' && !Array.isArray(src.upgrades)
-      ? { ...src.upgrades }
-      : undefined;
-  const out = {
+      ? src.upgrades
+      : {};
+  const upgrades = { ...DEFAULT_UPGRADES };
+  for (const k of Object.keys(srcUpgrades)) {
+    upgrades[k] = sanitizeInt(srcUpgrades[k], 0, 0);
+  }
+  return {
     version: 1,
     coins: sanitizeInt(src.coins, 0, 0),
     bestScore: sanitizeInt(src.bestScore, 0, 0),
     bestWave: wave,
     bestLevel: wave, // Kept in sync so Unified Hub readGameStats displays accurate wave!
+    bestCombo: sanitizeInt(src.bestCombo, 0, 0),
     totalKills: sanitizeInt(src.totalKills, 0, 0),
+    totalBossesKilled: sanitizeInt(src.totalBossesKilled, 0, 0),
     runsPlayed: sanitizeInt(src.runsPlayed, 0, 0),
+    upgrades,
     updatedAt: sanitizeInt(src.updatedAt, Date.now(), 0),
   };
-  if (preservedUpgrades) {
-    out.upgrades = preservedUpgrades;
-  }
-  return out;
 }
 
 function mergeMeta(a, b) {
   const sa = sanitizeMeta(a);
   const sb = sanitizeMeta(b);
   const wave = Math.max(sa.bestWave, sb.bestWave);
-  const mergedUpgrades = {};
+  const mergedUpgrades = { ...DEFAULT_UPGRADES };
   const keys = new Set([
+    ...Object.keys(DEFAULT_UPGRADES),
     ...Object.keys(sa.upgrades || {}),
     ...Object.keys(sb.upgrades || {}),
   ]);
@@ -160,20 +176,19 @@ function mergeMeta(a, b) {
       sanitizeInt(sb.upgrades?.[k], 0, 0)
     );
   }
-  const out = {
+  return {
     version: 1,
     coins: Math.max(sa.coins, sb.coins),
     bestScore: Math.max(sa.bestScore, sb.bestScore),
     bestWave: wave,
     bestLevel: wave,
+    bestCombo: Math.max(sa.bestCombo, sb.bestCombo),
     totalKills: Math.max(sa.totalKills, sb.totalKills),
+    totalBossesKilled: Math.max(sa.totalBossesKilled, sb.totalBossesKilled),
     runsPlayed: Math.max(sa.runsPlayed, sb.runsPlayed),
+    upgrades: mergedUpgrades,
     updatedAt: Math.max(sa.updatedAt, sb.updatedAt, Date.now()),
   };
-  if (keys.size > 0) {
-    out.upgrades = mergedUpgrades;
-  }
-  return out;
 }
 
 function normalizeStorageKey(key) {
@@ -556,20 +571,25 @@ export function createTelegram({
     return next;
   }
 
-  function recordRun({ coins = 0, score = 0, wave = 1, kills = 0 } = {}) {
+  function recordRun({ coins = 0, score = 0, wave = 1, kills = 0, bestCombo = 0, bossesKilled = 0 } = {}) {
     const prev = loadMeta();
     const safeScore = sanitizeInt(score, 0, 0);
     const safeWave = Math.max(1, sanitizeInt(wave, 1, 1));
     const safeCoins = sanitizeInt(coins, 0, 0);
     const safeKills = sanitizeInt(kills, 0, 0);
+    const safeCombo = sanitizeInt(bestCombo, 0, 0);
+    const safeBosses = sanitizeInt(bossesKilled, 0, 0);
 
     const nextWave = Math.max(prev.bestWave, safeWave);
     const next = sanitizeMeta({
+      ...prev,
       coins: Math.max(prev.coins, safeCoins),
       bestScore: Math.max(prev.bestScore, safeScore),
       bestWave: nextWave,
       bestLevel: nextWave,
+      bestCombo: Math.max(prev.bestCombo || 0, safeCombo),
       totalKills: prev.totalKills + safeKills,
+      totalBossesKilled: (prev.totalBossesKilled || 0) + safeBosses,
       runsPlayed: prev.runsPlayed + 1,
       updatedAt: Date.now(),
     });
@@ -673,6 +693,14 @@ export function createTelegram({
   bindEvent('pad:built', () => haptic('success', { cooldownMs: 180 }));
   bindEvent('pad:upgraded', () => haptic('success', { cooldownMs: 180 }));
   bindEvent('king:whirlwind', () => haptic('heavy', { cooldownMs: 250 }));
+  bindEvent('king:mount', () => haptic('success', { force: true }));
+  bindEvent('blessing:pick', () => haptic('success', { cooldownMs: 180 }));
+  bindEvent('fever:ready', () => haptic('medium', { cooldownMs: 300 }));
+  bindEvent('skill:meteor', () => haptic('heavy', { force: true }));
+  bindEvent('meteor:impact', () => haptic('heavy', { cooldownMs: 180 }));
+  bindEvent('keg:explode', () => haptic('heavy', { cooldownMs: 160 }));
+  bindEvent('bomber:explode', () => haptic('medium', { cooldownMs: 160 }));
+  bindEvent('trap:ignite', () => haptic('light', { cooldownMs: 250 }));
   bindEvent('boss:spawn', () => haptic('heavy', { cooldownMs: 300 }));
   bindEvent('boss:kill', () => haptic('success', { force: true }));
   bindEvent('keep:hit', () => haptic('medium', { cooldownMs: 220 }));

@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
 
-const POOL_SIZE = 20;
+const POOL_SIZE = 22;
 
 const PAD_BUILD_LABELS = {
   archer_tower: 'БАШНЯ!',
@@ -8,6 +8,9 @@ const PAD_BUILD_LABELS = {
   catapult: 'КАТАПУЛЬТА!',
   barracks: 'КАЗАРМА!',
   keep_upgrade: 'АПГРЕЙД!',
+  gold_mine: 'ЗОЛОТАЯ ШАХТА!',
+  oil_trap: 'ОГНЕННАЯ ЛОВУШКА!',
+  frost_tower: 'ЛЕДЯНАЯ БАШНЯ!',
 };
 
 const PAD_BUILD_COLORS = {
@@ -16,6 +19,20 @@ const PAD_BUILD_COLORS = {
   catapult: '#FF9F1C',
   barracks: '#38D8FF',
   keep_upgrade: '#FFD23F',
+  gold_mine: '#FFD23F',
+  oil_trap: '#FF6B2B',
+  frost_tower: '#5BE8FF',
+};
+
+const BLESSING_META = {
+  chain_lightning: { label: 'ЦЕПНАЯ МОЛНИЯ!', color: '#5CE6FF' },
+  fire_arrows: { label: 'ОГНЕННЫЕ СТРЕЛЫ!', color: '#FF7B29' },
+  gold_magnet: { label: 'МАГНИТ-ВИХРЬ!', color: '#FFD23F' },
+  warhorse: { label: 'БОЕВОЙ КОНЬ!', color: '#C6FF2E' },
+  mega_boulders: { label: 'МЕГА-ВАЛУНЫ!', color: '#FF9F1C' },
+  champion_knights: { label: 'РЫЦАРИ-ЧЕМПИОНЫ!', color: '#FFD23F' },
+  frost_whirlwind: { label: 'ЛЕДЯНОЙ ВИХРЬ!', color: '#5BE8FF' },
+  royal_rush: { label: 'ЗОЛОТАЯ ЛИХОРАДКА!', color: '#FFD23F' },
 };
 
 // Reusable scratch objects (zero per-frame allocations)
@@ -106,7 +123,7 @@ export function createVfxPopups({ containerEl, camera, events } = {}) {
       'position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:16;contain:layout style paint;';
     hostEl.appendChild(rootEl);
 
-    // Pre-allocate exactly 20 reusable DOM nodes (0 createElement during combat)
+    // Pre-allocate exactly 22 reusable DOM nodes (0 createElement during combat)
     for (let i = 0; i < POOL_SIZE; i += 1) {
       const el = document.createElement('div');
       el.className = 'tr-popup';
@@ -159,6 +176,11 @@ export function createVfxPopups({ containerEl, camera, events } = {}) {
   let pendingCoinY = 2.6;
   let pendingCoinZ = 0;
   let lastBoomAt = -1;
+  let lastKegAt = -1;
+  let lastBomberAt = -1;
+  let lastMineAt = -1;
+  let lastTrapAt = -1;
+  let lastFeverReadyAt = -2;
   let lastPopupText = '';
   let lastPopupAt = -1;
 
@@ -527,6 +549,96 @@ export function createVfxPopups({ containerEl, camera, events } = {}) {
     spawn(_eventPos.x, _eventPos.y + 1.8, _eventPos.z, text, '#FF9F1C', 1.12);
   });
 
+  // v2: Powder keg detonation (ПОДРЫВ!)
+  subscribe('keg:explode', (payload) => {
+    if (elapsed - lastKegAt < 0.14) return;
+    lastKegAt = elapsed;
+    extractPos(payload, 0, 0.8, 12.0, _eventPos);
+    const kills = payload && typeof payload.kills === 'number' ? payload.kills : 0;
+    const text =
+      (payload && payload.text) ||
+      (kills >= 6 ? `ПОДРЫВ ×${kills}!` : 'ПОДРЫВ!');
+    spawn(_eventPos.x, _eventPos.y + 2.2, _eventPos.z, text, '#FF7B29', 1.28);
+  });
+
+  // v2: Goblin bomber chain detonation (ЦЕПНОЙ БУМ!)
+  subscribe('bomber:explode', (payload) => {
+    if (elapsed - lastBomberAt < 0.18) return;
+    lastBomberAt = elapsed;
+    extractPos(payload, 0, 0.8, 10.0, _eventPos);
+    const kills = payload && typeof payload.kills === 'number' ? payload.kills : 0;
+    const text =
+      (payload && payload.text) ||
+      (kills >= 5 ? `ЦЕПНОЙ БУМ ×${kills}!` : 'ЦЕПНОЙ БУМ!');
+    spawn(_eventPos.x, _eventPos.y + 2.0, _eventPos.z, text, '#FF5A1F', 1.22);
+  });
+
+  // v2: 3rd Active Skill — Meteor Rain (МЕТЕОРЫ!)
+  subscribe('skill:meteor', (payload) => {
+    extractPos(payload, 0, 2.2, 2.0, _eventPos);
+    const text = formatUpperBang(payload && payload.text, 'МЕТЕОРЫ!');
+    spawn(_eventPos.x, _eventPos.y + 2.6, _eventPos.z, text, '#FF9F1C', 1.36);
+  });
+
+  // v2: Fever bar reached 100% (МЕТЕОРЫ ГОТОВЫ!)
+  subscribe('fever:ready', (payload) => {
+    if (elapsed - lastFeverReadyAt < 1.5) return;
+    lastFeverReadyAt = elapsed;
+    extractPos(payload, 0, 2.4, -1.5, _eventPos);
+    const text = formatUpperBang(payload && payload.text, 'МЕТЕОРЫ ГОТОВЫ!');
+    spawn(_eventPos.x, _eventPos.y + 2.8, _eventPos.z, text, '#FFD23F', 1.3);
+  });
+
+  // v2: King mounts armored white warhorse (КОНЬ КОРОЛЯ!)
+  subscribe('king:mount', (payload) => {
+    extractPos(payload, 0, 2.4, -2.0, _eventPos);
+    const text = formatUpperBang(payload && payload.text, 'КОНЬ КОРОЛЯ!');
+    spawn(_eventPos.x, _eventPos.y + 2.6, _eventPos.z, text, '#C6FF2E', 1.34);
+  });
+
+  // v2: Roguelike King Blessing card chosen (название дара)
+  subscribe('blessing:pick', (payload) => {
+    extractPos(payload, 0, 2.4, -2.0, _eventPos);
+    const src = (payload && payload.blessing) || payload || {};
+    const id = src.id || (payload && payload.blessingId) || '';
+    const meta = BLESSING_META[id] || null;
+    const rawTitle = src.title || src.ruName || src.name || src.label || (payload && payload.text);
+    const text = formatUpperBang(rawTitle, meta ? meta.label : 'ДАР КОРОЛЯ!');
+    const color =
+      (payload && payload.color) ||
+      src.color ||
+      (meta ? meta.color : '#C6FF2E');
+    spawn(_eventPos.x, _eventPos.y + 2.6, _eventPos.z, text, color, 1.32);
+  });
+
+  // v2: Gold Mine coin drop (+🪙 ШАХТА)
+  subscribe('mine:drop', (payload) => {
+    if (elapsed - lastMineAt < 0.6) return;
+    lastMineAt = elapsed;
+    extractPos(payload, 4.2, 2.0, -9.8, _eventPos);
+    const amt =
+      payload && typeof payload.amount === 'number'
+        ? Math.round(payload.amount)
+        : payload && typeof payload.value === 'number'
+          ? Math.round(payload.value)
+          : payload && typeof payload.coins === 'number'
+            ? Math.round(payload.coins)
+            : 0;
+    const text =
+      (payload && payload.text) ||
+      (amt > 0 ? `+${amt} 🪙 ШАХТА` : '+🪙 ШАХТА');
+    spawn(_eventPos.x, _eventPos.y + 2.3, _eventPos.z, text, '#FFD23F', 1.06);
+  });
+
+  // v2: Boiling Oil Trap ignites on the white stairs (ОГОНЬ!)
+  subscribe('trap:ignite', (payload) => {
+    if (elapsed - lastTrapAt < 0.5) return;
+    lastTrapAt = elapsed;
+    extractPos(payload, 0.0, 1.0, 3.6, _eventPos);
+    const text = formatUpperBang(payload && payload.text, 'ОГОНЬ!');
+    spawn(_eventPos.x, _eventPos.y + 2.0, _eventPos.z, text, '#FF6B2B', 1.24);
+  });
+
   // Boss loot chest pickup (if emitted by skills.js)
   subscribe('chest:open', (payload) => {
     extractPos(payload, 0, 2.0, 8.0, _eventPos);
@@ -578,6 +690,11 @@ export function createVfxPopups({ containerEl, camera, events } = {}) {
     pendingCoinSum = 0;
     lastCoinPopupAt = -1;
     lastBoomAt = -1;
+    lastKegAt = -1;
+    lastBomberAt = -1;
+    lastMineAt = -1;
+    lastTrapAt = -1;
+    lastFeverReadyAt = -2;
     lastPopupText = '';
     lastPopupAt = -1;
   }

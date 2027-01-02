@@ -1,12 +1,14 @@
-// Throne Rush — Towers, Build/Upgrade Pads, Barricade, Catapult, Barracks & Shared Instanced Blue Archers
+// Throne Rush v2 — Upgraded 3D Towers, 3 New Buildings (Gold Mine / Oil Trap / Frost Tower),
+// Clean High-Contrast Build Pads, Shared Instanced Blue Archers & Blessings Support
 import * as THREE from '../../vendor/three.module.min.js';
 import * as CFG from '../config.js';
 
 const MAX_ARCHERS = 36; // Up to 4 archer towers x 9 archers (3x3 grid) in 1 InstancedMesh
 const ARCHER_GRID_SPACING = 0.84;
-const ARCHER_DECK_Y = 1.54;
+const ARCHER_DECK_Y = 1.56;
 const POUR_RATE_PER_SEC = 18;
 const PAD_CANVAS_SIZE = 256;
+const STAIR_SLOPE_RAD = Math.atan2(2.0, 5.2); // ~0.367 rad matching white 8-step stairs
 
 const DEFAULT_PADS = [
   {
@@ -18,7 +20,7 @@ const DEFAULT_PADS = [
     upgradeOffset: [0, -2.5],
     builtOnStart: true,
     cost: 0,
-    costs: [0, 40, 70],
+    costs: [0, 35, 65],
     maxLevel: 3,
     label: 'БАШНЯ',
   },
@@ -31,7 +33,7 @@ const DEFAULT_PADS = [
     upgradeOffset: [-2.4, -1.6],
     builtOnStart: true,
     cost: 0,
-    costs: [0, 45, 75],
+    costs: [0, 40, 70],
     maxLevel: 3,
     label: 'АВАНПОСТ',
   },
@@ -44,9 +46,22 @@ const DEFAULT_PADS = [
     upgradeOffset: [0, -2.5],
     builtOnStart: false,
     cost: 25,
-    costs: [25, 45, 75],
+    costs: [25, 40, 70],
     maxLevel: 3,
     label: 'БАШНЯ',
+  },
+  {
+    id: 'pad_gold_mine',
+    type: 'gold_mine',
+    x: 4.2,
+    y: 2.0,
+    z: -9.8,
+    upgradeOffset: [0, 2.4],
+    builtOnStart: false,
+    cost: 30,
+    costs: [30, 50, 80],
+    maxLevel: 3,
+    label: 'ШАХТА',
   },
   {
     id: 'pad_barricade',
@@ -62,6 +77,19 @@ const DEFAULT_PADS = [
     label: 'ВОРОТА',
   },
   {
+    id: 'pad_oil_trap',
+    type: 'oil_trap',
+    x: 0.0,
+    y: 1.0,
+    z: 3.6,
+    upgradeOffset: [0, 0],
+    builtOnStart: false,
+    cost: 40,
+    costs: [40, 60, 90],
+    maxLevel: 3,
+    label: 'ЛОВУШКА',
+  },
+  {
     id: 'pad_catapult',
     type: 'catapult',
     x: -9.4,
@@ -73,6 +101,19 @@ const DEFAULT_PADS = [
     costs: [45, 65, 95],
     maxLevel: 3,
     label: 'КАТАПУЛЬТА',
+  },
+  {
+    id: 'pad_frost_tower',
+    type: 'frost_tower',
+    x: 10.2,
+    y: 2.0,
+    z: -0.4,
+    upgradeOffset: [-1.4, -2.2],
+    builtOnStart: false,
+    cost: 50,
+    costs: [50, 75, 110],
+    maxLevel: 3,
+    label: 'ЛЁД',
   },
   {
     id: 'pad_barracks',
@@ -104,16 +145,37 @@ const DEFAULT_PADS = [
 
 const DEFAULT_ARCHER_STATS = [
   null,
-  { range: 19.5, fireInterval: 1.42, damage: 14, arrowSpeed: 24, multi: 1, color: 0xffd23f, flaming: false },
-  { range: 21.5, fireInterval: 1.04, damage: 19, arrowSpeed: 26, multi: 1, color: 0xffe266, flaming: false },
-  { range: 23.5, fireInterval: 0.92, damage: 24, arrowSpeed: 28, multi: 3, color: 0xff7a1f, flaming: true },
+  { range: 19.5, fireInterval: 1.48, damage: 14, arrowSpeed: 28, multi: 1, color: 0xffd23f, flaming: false },
+  { range: 21.5, fireInterval: 1.24, damage: 22, arrowSpeed: 31, multi: 1, color: 0xffe266, flaming: false },
+  { range: 23.5, fireInterval: 0.95, damage: 32, arrowSpeed: 34, multi: 3, color: 0xff7a1f, flaming: true },
 ];
 
 const DEFAULT_CATAPULT_STATS = [
   null,
-  { range: 27.5, cooldown: 3.15, damage: 58, aoeRadius: 3.8, shots: 1 },
-  { range: 29.0, cooldown: 2.45, damage: 82, aoeRadius: 4.3, shots: 1 },
-  { range: 30.5, cooldown: 1.95, damage: 105, aoeRadius: 4.8, shots: 2 },
+  { range: 26.5, cooldown: 2.63, damage: 78, aoeRadius: 3.8, boulderSpeed: 18, shots: 1 },
+  { range: 28.5, cooldown: 2.08, damage: 118, aoeRadius: 4.3, boulderSpeed: 20, shots: 1 },
+  { range: 30.5, cooldown: 1.61, damage: 175, aoeRadius: 4.9, boulderSpeed: 22, shots: 2 },
+];
+
+const DEFAULT_GOLD_MINE_STATS = [
+  null,
+  { interval: 3.0, coinsPerDrop: 4 },
+  { interval: 3.0, coinsPerDrop: 8 },
+  { interval: 3.0, coinsPerDrop: 14 },
+];
+
+const DEFAULT_OIL_TRAP_STATS = [
+  null,
+  { cooldown: 5.5, damage: 45, burnDps: 14, burnDuration: 3.0, radius: 3.4 },
+  { cooldown: 4.2, damage: 80, burnDps: 22, burnDuration: 3.2, radius: 3.7 },
+  { cooldown: 3.2, damage: 130, burnDps: 32, burnDuration: 3.5, radius: 4.0 },
+];
+
+const DEFAULT_FROST_STATS = [
+  null,
+  { range: 20.0, cooldown: 2.2, damage: 28, slowRadius: 3.2, slowFactor: 0.45, slowDuration: 3.0 },
+  { range: 22.0, cooldown: 1.75, damage: 44, slowRadius: 3.7, slowFactor: 0.45, slowDuration: 3.6 },
+  { range: 24.5, cooldown: 1.35, damage: 68, slowRadius: 4.2, slowFactor: 0.45, slowDuration: 4.2 },
 ];
 
 const DEFAULT_BARRICADE_HP = [0, 350, 600, 950];
@@ -121,8 +183,11 @@ const DEFAULT_BARRACKS_KNIGHTS = [0, 6, 10, 14];
 
 const TYPE_LABEL_RU = Object.freeze({
   archer_tower: 'БАШНЯ',
+  gold_mine: 'ШАХТА',
   barricade: 'ВОРОТА',
+  oil_trap: 'ЛОВУШКА',
   catapult: 'КАТАПУЛЬТА',
+  frost_tower: 'ЛЁД',
   barracks: 'КАЗАРМА',
   keep_upgrade: 'РАТУША',
 });
@@ -195,82 +260,112 @@ function mergeColoredParts(parts) {
   return merged;
 }
 
-// ~52 tris per blue archer (merged into 1 InstancedMesh for ALL towers!)
+// Upgraded Blue Archer (~72 tris/archer): bright cobalt hood (#1E7BFF), warm face, curved wooden bow & quiver!
 function buildBlueArcherGeometry() {
   const parts = [];
   const box = new THREE.BoxGeometry(1, 1, 1);
-  const pyr = new THREE.CylinderGeometry(0.45, 1.0, 1, 4);
-  const head = new THREE.CylinderGeometry(0.7, 0.7, 1, 5);
 
-  // Tapered royal cobalt tunic/body (12 tris)
-  parts.push({ geo: box, x: 0, y: 0.34, z: 0, sx: 0.34, sy: 0.56, sz: 0.24, color: 0x1d6ff2 });
-  // Navy shoulders / mantle cap (12 tris)
-  parts.push({ geo: pyr, x: 0, y: 0.62, z: 0, ry: Math.PI / 4, sx: 0.28, sy: 0.16, sz: 0.22, color: 0x1348a8 });
-  // Warm stylized head (15 tris)
-  parts.push({ geo: head, x: 0, y: 0.78, z: 0, sx: 0.18, sy: 0.24, sz: 0.18, color: 0xf4c79b });
-  // Bow held forward (+Z facing) (12 tris)
-  parts.push({ geo: box, x: 0.13, y: 0.48, z: 0.2, rx: 0.16, sx: 0.055, sy: 0.46, sz: 0.06, color: 0x6b4423 });
+  // 1) Bright cobalt tunic torso (12 tris)
+  parts.push({ geo: box, x: 0, y: 0.32, z: 0, sx: 0.34, sy: 0.56, sz: 0.23, color: 0x1e7bff });
+  // 2) Warm stylized face/head (12 tris)
+  parts.push({ geo: box, x: 0, y: 0.74, z: 0.03, sx: 0.22, sy: 0.22, sz: 0.21, color: 0xf6c99b });
+  // 3) Sculpted bright cobalt archer hood/cowl framing the head (12 tris)
+  parts.push({ geo: box, x: 0, y: 0.81, z: -0.04, rx: -0.22, sx: 0.27, sy: 0.24, sz: 0.24, color: 0x1e7bff });
+  // 4) Back leather quiver tilted across shoulders (12 tris)
+  parts.push({ geo: box, x: -0.09, y: 0.52, z: -0.15, rz: 0.28, sx: 0.1, sy: 0.38, sz: 0.1, color: 0x6b4020 });
+  // 5-6) Curved wooden recurve bow held forward (+Z facing) — upper & lower angled limbs (24 tris)
+  parts.push(
+    { geo: box, x: 0.14, y: 0.63, z: 0.22, rx: -0.42, sx: 0.055, sy: 0.28, sz: 0.06, color: 0x7d4e28 },
+    { geo: box, x: 0.14, y: 0.39, z: 0.22, rx: 0.42, sx: 0.055, sy: 0.28, sz: 0.06, color: 0x7d4e28 }
+  );
 
   const merged = mergeColoredParts(parts);
   box.dispose();
-  pyr.dispose();
-  head.dispose();
   return merged;
 }
 
 // 12 tris golden helmet crest snapped onto Lv2/Lv3 archers
 function buildGoldHelmetGeometry() {
-  const cap = new THREE.CylinderGeometry(0.11, 0.17, 0.16, 4);
+  const box = new THREE.BoxGeometry(1, 1, 1);
   const merged = mergeColoredParts([
-    { geo: cap, x: 0, y: 0.94, z: 0, ry: Math.PI / 4, sx: 1, sy: 1, sz: 1, color: 0xffd23f },
+    { geo: box, x: 0, y: 0.96, z: 0.01, ry: Math.PI / 4, sx: 0.22, sy: 0.12, sz: 0.22, color: 0xffd23f },
   ]);
-  cap.dispose();
+  box.dispose();
   return merged;
 }
 
-// Square stone platform 3.4x3.4 with crenellated parapet & timber deck (~210 tris)
+// Upgraded Archer Tower (~324 tris): beveled corner columns, planked wood deck, royal blue tapestries w/ gold trim!
 function buildArcherTowerGeometry() {
   const parts = [];
   const box = new THREE.BoxGeometry(1, 1, 1);
 
-  const STONE_BASE = 0xb89c78;
-  const STONE_WALL = 0xe4ceae;
-  const STONE_TRIM = 0xd3b68e;
-  const STONE_CAP = 0xf0dec4;
-  const WOOD_DECK = 0x8b613c;
+  const STONE_BASE = 0xb59772;
+  const STONE_WALL = 0xe7d2b3;
+  const STONE_COL = 0xd9be98;
+  const STONE_TRIM = 0xcfb289;
+  const STONE_CAP = 0xf3e4cd;
+  const WOOD_DECK = 0x8d613b;
+  const WOOD_PLANK = 0x744d2d;
+  const ROYAL_BLUE = 0x1a68e8;
+  const ROYAL_GOLD = 0xffd23f;
 
-  // Grounding stone skirt + main masonry plinth (extends -0.5 below y=0 so outpost ledge never floats)
-  parts.push({ geo: box, x: 0, y: -0.15, z: 0, sx: 3.68, sy: 0.7, sz: 3.68, color: STONE_BASE });
-  parts.push({ geo: box, x: 0, y: 0.85, z: 0, sx: 3.4, sy: 1.38, sz: 3.4, color: STONE_WALL });
-  // Decorative mid stone ledge cornice
-  parts.push({ geo: box, x: 0, y: 1.44, z: 0, sx: 3.58, sy: 0.18, sz: 3.58, color: STONE_TRIM });
-  // Warm wooden archer deck inside parapet
-  parts.push({ geo: box, x: 0, y: 1.54, z: 0, sx: 3.04, sy: 0.08, sz: 3.04, color: WOOD_DECK });
+  // Grounding stone skirt + main masonry keep body
+  parts.push({ geo: box, x: 0, y: -0.15, z: 0, sx: 3.7, sy: 0.7, sz: 3.7, color: STONE_BASE });
+  parts.push({ geo: box, x: 0, y: 0.85, z: 0, sx: 3.38, sy: 1.4, sz: 3.38, color: STONE_WALL });
+  // Mid masonry cornice ring
+  parts.push({ geo: box, x: 0, y: 1.46, z: 0, sx: 3.6, sy: 0.18, sz: 3.6, color: STONE_TRIM });
 
-  // Crenellated stone parapet merlons around all 4 sides (12 merlons total: 4 corners + 8 mid)
-  const edge = 1.56;
-  const merlonY = 1.72;
-  const merlonH = 0.38;
-  // 4 thick corner battlements
+  // 4 chamfered/beveled diagonal corner stone columns (45 deg rotated pilasters!)
+  const colPos = 1.62;
   const corners = [
-    [-edge, -edge],
-    [edge, -edge],
-    [-edge, edge],
-    [edge, edge],
+    [-colPos, -colPos],
+    [colPos, -colPos],
+    [-colPos, colPos],
+    [colPos, colPos],
   ];
   for (let i = 0; i < corners.length; i++) {
     parts.push({
       geo: box,
       x: corners[i][0],
-      y: merlonY,
+      y: 0.72,
       z: corners[i][1],
-      sx: 0.56,
-      sy: merlonH,
-      sz: 0.56,
-      color: STONE_CAP,
+      ry: Math.PI / 4,
+      sx: 0.52,
+      sy: 1.62,
+      sz: 0.52,
+      color: STONE_COL,
     });
   }
-  // 8 side battlements (2 per side)
+
+  // Timber deck floor inside parapet + plank accents
+  parts.push(
+    { geo: box, x: 0, y: 1.55, z: 0, sx: 3.04, sy: 0.08, sz: 3.04, color: WOOD_DECK },
+    { geo: box, x: 0, y: 1.595, z: -0.55, sx: 2.94, sy: 0.03, sz: 0.14, color: WOOD_PLANK },
+    { geo: box, x: 0, y: 1.595, z: 0.55, sx: 2.94, sy: 0.03, sz: 0.14, color: WOOD_PLANK }
+  );
+
+  // Hanging royal blue tapestries with gold border trim on front (+Z) and sides (+X, -X)!
+  parts.push(
+    // Front (+Z) tapestry
+    { geo: box, x: 0, y: 0.88, z: 1.72, sx: 1.06, sy: 1.08, sz: 0.06, color: ROYAL_GOLD },
+    { geo: box, x: 0, y: 0.9, z: 1.74, sx: 0.86, sy: 0.94, sz: 0.06, color: ROYAL_BLUE },
+    // Left (-X) tapestry
+    { geo: box, x: -1.72, y: 0.88, z: 0, sx: 0.06, sy: 1.08, sz: 1.06, color: ROYAL_GOLD },
+    { geo: box, x: -1.74, y: 0.9, z: 0, sx: 0.06, sy: 0.94, sz: 0.86, color: ROYAL_BLUE },
+    // Right (+X) tapestry
+    { geo: box, x: 1.72, y: 0.88, z: 0, sx: 0.06, sy: 1.08, sz: 1.06, color: ROYAL_GOLD },
+    { geo: box, x: 1.74, y: 0.9, z: 0, sx: 0.06, sy: 0.94, sz: 0.86, color: ROYAL_BLUE }
+  );
+
+  // Crenellated stone parapet battlements (4 corners + 8 side merlons)
+  const edge = 1.56;
+  const merlonY = 1.74;
+  const merlonH = 0.38;
+  for (let i = 0; i < corners.length; i++) {
+    const cx = corners[i][0] > 0 ? edge : -edge;
+    const cz = corners[i][1] > 0 ? edge : -edge;
+    parts.push({ geo: box, x: cx, y: merlonY, z: cz, sx: 0.56, sy: merlonH, sz: 0.56, color: STONE_CAP });
+  }
   const midOffsets = [-0.52, 0.52];
   for (let i = 0; i < midOffsets.length; i++) {
     const o = midOffsets[i];
@@ -282,50 +377,246 @@ function buildArcherTowerGeometry() {
     );
   }
   // Flagpole on rear-right corner
-  parts.push({ geo: box, x: 1.56, y: 2.55, z: -1.56, sx: 0.1, sy: 1.75, sz: 0.1, color: 0x6c4828 });
+  parts.push({ geo: box, x: 1.56, y: 2.58, z: -1.56, sx: 0.1, sy: 1.76, sz: 0.1, color: 0x6c4828 });
 
   const merged = mergeColoredParts(parts);
   box.dispose();
   return merged;
 }
 
-// Lv2 golden crown trim + corner buttresses (~72 tris)
+// Lv2 golden crown cornice + armored shields (~60 tris)
 function buildTowerLv2TrimGeometry() {
   const parts = [];
   const box = new THREE.BoxGeometry(1, 1, 1);
-  const GOLD = 0xe8b63a;
-  const STONE_BUTTRESS = 0xc5a882;
-
-  parts.push({ geo: box, x: 0, y: 1.48, z: 0, sx: 3.66, sy: 0.1, sz: 3.66, color: GOLD });
-  const c = 1.66;
+  const GOLD = 0xebb836;
   parts.push(
-    { geo: box, x: -c, y: 0.65, z: -c, sx: 0.42, sy: 1.35, sz: 0.42, color: STONE_BUTTRESS },
-    { geo: box, x: c, y: 0.65, z: -c, sx: 0.42, sy: 1.35, sz: 0.42, color: STONE_BUTTRESS },
-    { geo: box, x: -c, y: 0.65, z: c, sx: 0.42, sy: 1.35, sz: 0.42, color: STONE_BUTTRESS },
-    { geo: box, x: c, y: 0.65, z: c, sx: 0.42, sy: 1.35, sz: 0.42, color: STONE_BUTTRESS }
+    { geo: box, x: 0, y: 1.5, z: 0, sx: 3.68, sy: 0.1, sz: 3.68, color: GOLD },
+    { geo: box, x: 0, y: 1.05, z: 1.78, sx: 0.34, sy: 0.34, sz: 0.06, color: GOLD },
+    { geo: box, x: -1.78, y: 1.05, z: 0, sx: 0.06, sy: 0.34, sz: 0.34, color: GOLD },
+    { geo: box, x: 1.78, y: 1.05, z: 0, sx: 0.06, sy: 0.34, sz: 0.34, color: GOLD }
   );
   const merged = mergeColoredParts(parts);
   box.dispose();
   return merged;
 }
 
-// Lv3 front fire braziers + gold spire finial (~60 tris)
+// Lv3 front fire braziers + gold finial (~60 tris)
 function buildTowerLv3BrazierGeometry() {
   const parts = [];
   const box = new THREE.BoxGeometry(1, 1, 1);
-  const oct = new THREE.OctahedronGeometry(0.24, 0);
+  const oct = new THREE.OctahedronGeometry(0.23, 0);
   const IRON = 0x343a44;
   const FLAME = 0xff7b22;
 
   parts.push(
-    { geo: box, x: -1.56, y: 2.02, z: 1.56, sx: 0.36, sy: 0.24, sz: 0.36, color: IRON },
-    { geo: box, x: 1.56, y: 2.02, z: 1.56, sx: 0.36, sy: 0.24, sz: 0.36, color: IRON },
-    { geo: oct, x: -1.56, y: 2.28, z: 1.56, sx: 0.9, sy: 1.25, sz: 0.9, color: FLAME },
-    { geo: oct, x: 1.56, y: 2.28, z: 1.56, sx: 0.9, sy: 1.25, sz: 0.9, color: FLAME },
-    { geo: oct, x: 1.56, y: 3.52, z: -1.56, sx: 0.72, sy: 0.95, sz: 0.72, color: 0xffd23f }
+    { geo: box, x: -1.56, y: 2.04, z: 1.56, sx: 0.36, sy: 0.24, sz: 0.36, color: IRON },
+    { geo: box, x: 1.56, y: 2.04, z: 1.56, sx: 0.36, sy: 0.24, sz: 0.36, color: IRON },
+    { geo: oct, x: -1.56, y: 2.3, z: 1.56, sx: 0.9, sy: 1.25, sz: 0.9, color: FLAME },
+    { geo: oct, x: 1.56, y: 2.3, z: 1.56, sx: 0.9, sy: 1.25, sz: 0.9, color: FLAME },
+    { geo: oct, x: 1.56, y: 3.55, z: -1.56, sx: 0.72, sy: 0.95, sz: 0.72, color: 0xffd23f }
   );
   const merged = mergeColoredParts(parts);
   box.dispose();
+  oct.dispose();
+  return merged;
+}
+
+// NEW BUILDING 1: Gold Mine / Royal Mint Forge (~192 tris static + ~60 tris spinning gold wheel!)
+function buildGoldMineBaseGeometry() {
+  const parts = [];
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const roof = new THREE.CylinderGeometry(0.02, 1.0, 1, 4);
+
+  const STONE_BASE = 0xb99c78;
+  const STONE_ARCH = 0xdfcaa9;
+  const ROCK_DARK = 0x765d4c;
+  const TUNNEL = 0x201815;
+  const TIMBER = 0x7c4f2b;
+  const ROOF_COPPER = 0xa86432;
+  const IRON = 0x3b424e;
+  const GOLD_BRIGHT = 0xffd23f;
+  const GOLD_DEEP = 0xe8a414;
+
+  // Stone mint foundation + rocky mountain-portal backing
+  parts.push(
+    { geo: box, x: 0, y: 0.16, z: 0, sx: 3.4, sy: 0.34, sz: 3.2, color: STONE_BASE },
+    { geo: box, x: 0, y: 1.08, z: -0.45, sx: 2.9, sy: 1.6, sz: 1.95, color: ROCK_DARK },
+    // Carved sandstone forge arch + recessed dark mine shaft facing +Z (courtyard)
+    { geo: box, x: 0, y: 1.02, z: 0.52, sx: 2.25, sy: 1.48, sz: 0.42, color: STONE_ARCH },
+    { geo: box, x: 0, y: 0.88, z: 0.68, sx: 1.24, sy: 1.15, sz: 0.24, color: TUNNEL },
+    // Heavy oak mine portal beams
+    { geo: box, x: -0.7, y: 0.92, z: 0.72, sx: 0.2, sy: 1.22, sz: 0.24, color: TIMBER },
+    { geo: box, x: 0.7, y: 0.92, z: 0.72, sx: 0.2, sy: 1.22, sz: 0.24, color: TIMBER },
+    { geo: box, x: 0, y: 1.56, z: 0.72, sx: 1.68, sy: 0.22, sz: 0.28, color: TIMBER },
+    // Pitched warm copper-wood roof
+    { geo: roof, x: 0, y: 2.24, z: -0.2, ry: Math.PI / 4, sx: 2.28, sy: 0.96, sz: 2.05, color: ROOF_COPPER },
+    // Royal Blacksmith Anvil right in front-left
+    { geo: box, x: -0.95, y: 0.52, z: 1.12, sx: 0.56, sy: 0.36, sz: 0.36, color: IRON },
+    { geo: box, x: -0.95, y: 0.76, z: 1.12, sx: 0.74, sy: 0.14, sz: 0.38, color: IRON },
+    // Gleaming stacked gold bullion ingots right in front-right!
+    { geo: box, x: 0.88, y: 0.44, z: 1.1, ry: 0.18, sx: 0.52, sy: 0.22, sz: 0.32, color: GOLD_DEEP },
+    { geo: box, x: 1.15, y: 0.44, z: 0.88, ry: -0.22, sx: 0.48, sy: 0.22, sz: 0.3, color: GOLD_BRIGHT },
+    { geo: box, x: 0.98, y: 0.65, z: 1.0, ry: 0.08, sx: 0.44, sy: 0.2, sz: 0.28, color: GOLD_BRIGHT }
+  );
+
+  const merged = mergeColoredParts(parts);
+  box.dispose();
+  roof.dispose();
+  return merged;
+}
+
+// Spinning golden mint gear/wheel mounted on the side of the Gold Mine (~60 tris)
+function buildGoldWheelGeometry() {
+  const parts = [];
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const GOLD = 0xffd23f;
+  const BRONZE = 0xd69312;
+  // Cross spokes + octagonal rim segments
+  parts.push(
+    { geo: box, x: 0, y: 0, z: 0, sx: 0.22, sy: 1.24, sz: 0.16, color: GOLD },
+    { geo: box, x: 0, y: 0, z: 0, sx: 0.22, sy: 0.16, sz: 1.24, color: GOLD },
+    { geo: box, x: 0, y: 0, z: 0, rx: Math.PI / 4, sx: 0.18, sy: 1.2, sz: 0.14, color: BRONZE },
+    { geo: box, x: 0, y: 0, z: 0, rx: -Math.PI / 4, sx: 0.18, sy: 1.2, sz: 0.14, color: BRONZE },
+    { geo: box, x: 0, y: 0, z: 0, sx: 0.32, sy: 0.34, sz: 0.34, color: 0xffe97d }
+  );
+  const merged = mergeColoredParts(parts);
+  box.dispose();
+  return merged;
+}
+
+// Lv2/Lv3 extra gleaming gold bullion crest for Gold Mine (~36 tris)
+function buildGoldMineUpgradeGeometry() {
+  const parts = [];
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  parts.push(
+    { geo: box, x: 0, y: 2.78, z: -0.2, ry: Math.PI / 4, sx: 0.44, sy: 0.42, sz: 0.44, color: 0xffd23f },
+    { geo: box, x: -0.32, y: 0.44, z: 1.28, ry: 0.3, sx: 0.42, sy: 0.2, sz: 0.26, color: 0xffd23f },
+    { geo: box, x: 0.34, y: 0.44, z: 1.32, ry: -0.24, sx: 0.42, sy: 0.2, sz: 0.26, color: 0xf2b01e }
+  );
+  const merged = mergeColoredParts(parts);
+  box.dispose();
+  return merged;
+}
+
+// NEW BUILDING 2: Staircase Fire Oil Trap — Forged iron grate flush on stairs + 2 copper oil bowls!
+function buildOilTrapGrateGeometry() {
+  const parts = [];
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const IRON = 0x363c46;
+  const IRON_DARK = 0x242830;
+  const EMBER = 0xd94812;
+
+  // Recessed warm glowing ember pan under the iron grate
+  parts.push({ geo: box, x: 0, y: 0.03, z: 0, sx: 5.3, sy: 0.05, sz: 1.78, color: EMBER });
+  // Heavy outer forged iron perimeter frame
+  parts.push(
+    { geo: box, x: 0, y: 0.08, z: -0.92, sx: 5.56, sy: 0.1, sz: 0.18, color: IRON_DARK },
+    { geo: box, x: 0, y: 0.08, z: 0.92, sx: 5.56, sy: 0.1, sz: 0.18, color: IRON_DARK },
+    { geo: box, x: -2.72, y: 0.08, z: 0, sx: 0.2, sy: 0.1, sz: 1.98, color: IRON_DARK },
+    { geo: box, x: 2.72, y: 0.08, z: 0, sx: 0.2, sy: 0.1, sz: 1.98, color: IRON_DARK }
+  );
+  // 7 forged iron grate bars spanning across the steps
+  for (let i = -3; i <= 3; i++) {
+    parts.push({ geo: box, x: i * 0.74, y: 0.09, z: 0, sx: 0.12, sy: 0.09, sz: 1.76, color: IRON });
+  }
+  const merged = mergeColoredParts(parts);
+  box.dispose();
+  return merged;
+}
+
+// 2 flanking copper oil bowls on the stair balustrades (~96 tris)
+function buildOilTrapBowlsGeometry() {
+  const parts = [];
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const cyl = new THREE.CylinderGeometry(0.42, 0.24, 0.42, 6);
+  const flame = new THREE.OctahedronGeometry(0.2, 0);
+
+  const COPPER = 0xc96f36;
+  const COPPER_RIM = 0xe89b54;
+  const OIL = 0x261710;
+  const FLAME = 0xff7a18;
+
+  const sides = [-2.98, 2.98];
+  for (let i = 0; i < sides.length; i++) {
+    const sx = sides[i];
+    parts.push(
+      { geo: box, x: sx, y: 0.36, z: 0, sx: 0.48, sy: 0.74, sz: 0.48, color: 0x3b404a },
+      { geo: cyl, x: sx, y: 0.88, z: 0, sx: 1, sy: 1, sz: 1, color: COPPER },
+      { geo: box, x: sx, y: 1.09, z: 0, sx: 0.64, sy: 0.06, sz: 0.64, color: COPPER_RIM },
+      { geo: box, x: sx, y: 1.11, z: 0, sx: 0.44, sy: 0.05, sz: 0.44, color: OIL },
+      { geo: flame, x: sx, y: 1.32, z: 0, sx: 0.85, sy: 1.3, sz: 0.85, color: FLAME }
+    );
+  }
+  const merged = mergeColoredParts(parts);
+  box.dispose();
+  cyl.dispose();
+  flame.dispose();
+  return merged;
+}
+
+// Animated 3D fire wall rising across the staircase on Oil Trap ignition (~72 tris)
+function buildOilFlameWallGeometry() {
+  const parts = [];
+  const oct = new THREE.OctahedronGeometry(0.48, 0);
+  for (let i = 0; i < 6; i++) {
+    const fx = -2.25 + i * 0.9;
+    const fz = (i % 2 === 0 ? -0.25 : 0.25);
+    const col = i % 2 === 0 ? 0xff7a18 : 0xffbe2e;
+    parts.push({ geo: oct, x: fx, y: 0.85, z: fz, sx: 0.9, sy: 1.85, sz: 0.75, color: col });
+  }
+  const merged = mergeColoredParts(parts);
+  oct.dispose();
+  return merged;
+}
+
+// NEW BUILDING 3: Frost Tower — White alabaster stone spire + floating spinning cyan ice crystal!
+function buildFrostTowerBaseGeometry() {
+  const parts = [];
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const oct = new THREE.CylinderGeometry(0.82, 1.05, 1, 6);
+
+  const MARBLE_BASE = 0xc5d2e3;
+  const MARBLE_LIGHT = 0xeff3fa;
+  const MARBLE_MID = 0xdbe3f0;
+  const ICE_TRIM = 0x4ddcff;
+  const ICE_DEEP = 0x1ea8e8;
+
+  // Grounding marble plinth + 6-sided alabaster tower shaft
+  parts.push(
+    { geo: box, x: 0, y: -0.05, z: 0, sx: 3.15, sy: 0.65, sz: 3.15, color: MARBLE_BASE },
+    { geo: oct, x: 0, y: 1.25, z: 0, sx: 1.28, sy: 2.05, sz: 1.28, color: MARBLE_LIGHT },
+    // Cyan ice energy collar band
+    { geo: oct, x: 0, y: 2.15, z: 0, sx: 1.18, sy: 0.22, sz: 1.18, color: ICE_TRIM },
+    // 4 tapered marble corner buttresses
+    { geo: box, x: -1.16, y: 1.1, z: -1.16, ry: Math.PI / 4, sx: 0.44, sy: 2.0, sz: 0.44, color: MARBLE_MID },
+    { geo: box, x: 1.16, y: 1.1, z: -1.16, ry: Math.PI / 4, sx: 0.44, sy: 2.0, sz: 0.44, color: MARBLE_MID },
+    { geo: box, x: -1.16, y: 1.1, z: 1.16, ry: Math.PI / 4, sx: 0.44, sy: 2.0, sz: 0.44, color: MARBLE_MID },
+    { geo: box, x: 1.16, y: 1.1, z: 1.16, ry: Math.PI / 4, sx: 0.44, sy: 2.0, sz: 0.44, color: MARBLE_MID },
+    // 4 ornate top cradle prongs framing the floating ice crystal
+    { geo: box, x: -0.78, y: 2.66, z: 0, rz: -0.26, sx: 0.22, sy: 0.85, sz: 0.24, color: MARBLE_LIGHT },
+    { geo: box, x: 0.78, y: 2.66, z: 0, rz: 0.26, sx: 0.22, sy: 0.85, sz: 0.24, color: MARBLE_LIGHT },
+    { geo: box, x: 0, y: 2.66, z: -0.78, rx: 0.26, sx: 0.24, sy: 0.85, sz: 0.22, color: MARBLE_LIGHT },
+    { geo: box, x: 0, y: 2.66, z: 0.78, rx: -0.26, sx: 0.24, sy: 0.85, sz: 0.22, color: MARBLE_LIGHT },
+    // Recessed frost core pedestal
+    { geo: box, x: 0, y: 2.34, z: 0, sx: 0.9, sy: 0.16, sz: 0.9, color: ICE_DEEP }
+  );
+
+  const merged = mergeColoredParts(parts);
+  box.dispose();
+  oct.dispose();
+  return merged;
+}
+
+// Floating rotating cyan ice crystal + twin orbiting mini shards (~32 tris)
+function buildFrostCrystalGeometry() {
+  const parts = [];
+  const oct = new THREE.OctahedronGeometry(0.54, 0);
+  parts.push(
+    { geo: oct, x: 0, y: 0, z: 0, sx: 0.78, sy: 1.55, sz: 0.78, color: 0x62eeff },
+    { geo: oct, x: 0.82, y: -0.15, z: 0, rz: 0.3, sx: 0.26, sy: 0.52, sz: 0.26, color: 0xb6f7ff },
+    { geo: oct, x: -0.82, y: 0.15, z: 0, rz: -0.3, sx: 0.26, sy: 0.52, sz: 0.26, color: 0xb6f7ff }
+  );
+  const merged = mergeColoredParts(parts);
   oct.dispose();
   return merged;
 }
@@ -342,23 +633,16 @@ function buildBarricadeGeometry() {
   const STONE_PIER = 0xd6ba94;
   const SPIKE_TIP = 0xc5ccd6;
 
-  // Flanking stone gate piers at x = +-3.0
   parts.push(
     { geo: box, x: -2.98, y: 0.72, z: 0, sx: 0.56, sy: 1.48, sz: 0.74, color: STONE_PIER },
-    { geo: box, x: 2.98, y: 0.72, z: 0, sx: 0.56, sy: 1.48, sz: 0.74, color: STONE_PIER }
-  );
-  // Heavy palisade timber wall planks
-  parts.push(
+    { geo: box, x: 2.98, y: 0.72, z: 0, sx: 0.56, sy: 1.48, sz: 0.74, color: STONE_PIER },
     { geo: box, x: 0, y: 0.62, z: 0, sx: 5.56, sy: 1.18, sz: 0.34, color: WOOD_MAIN },
-    // Horizontal iron-bolted crossbeams
     { geo: box, x: 0, y: 0.36, z: 0, sx: 5.66, sy: 0.16, sz: 0.44, color: IRON },
     { geo: box, x: 0, y: 0.94, z: 0, sx: 5.66, sy: 0.16, sz: 0.44, color: IRON },
-    // Central vertical gate seam & braces
     { geo: box, x: 0, y: 0.64, z: 0, sx: 0.24, sy: 1.24, sz: 0.46, color: WOOD_DARK },
     { geo: box, x: -1.45, y: 0.64, z: 0, sx: 0.2, sy: 1.24, sz: 0.42, color: WOOD_DARK },
     { geo: box, x: 1.45, y: 0.64, z: 0, sx: 0.2, sy: 1.24, sz: 0.42, color: WOOD_DARK }
   );
-  // 8 forward-angled wooden/iron defensive spikes pointing down the staircase (+Z)
   for (let i = 0; i < 8; i++) {
     const sx = -2.35 + i * (4.7 / 7);
     parts.push({
@@ -395,7 +679,7 @@ function buildBarricadeRubbleGeometry() {
   return merged;
 }
 
-// Catapult stone base platform (~48 tris)
+// Catapult stone base platform (~24 tris)
 function buildCatapultBaseGeometry() {
   const parts = [];
   const box = new THREE.BoxGeometry(1, 1, 1);
@@ -413,23 +697,19 @@ function buildCatapultTurretGeometry() {
   const parts = [];
   const box = new THREE.BoxGeometry(1, 1, 1);
   const wheel = new THREE.CylinderGeometry(0.42, 0.42, 0.16, 8);
-
   const OAK = 0x7c4e2a;
   const OAK_DARK = 0x59361b;
   const IRON = 0x3b424f;
 
-  // Main chassis beams
   parts.push(
     { geo: box, x: -0.68, y: 0.44, z: 0, sx: 0.22, sy: 0.26, sz: 2.05, color: OAK },
     { geo: box, x: 0.68, y: 0.44, z: 0, sx: 0.22, sy: 0.26, sz: 2.05, color: OAK },
     { geo: box, x: 0, y: 0.44, z: -0.78, sx: 1.56, sy: 0.24, sz: 0.26, color: OAK_DARK },
     { geo: box, x: 0, y: 0.44, z: 0.78, sx: 1.56, sy: 0.24, sz: 0.26, color: OAK_DARK },
-    // Upright A-frame stop posts + crossbar
     { geo: box, x: -0.68, y: 1.12, z: 0.24, sx: 0.2, sy: 1.28, sz: 0.24, color: OAK },
     { geo: box, x: 0.68, y: 1.12, z: 0.24, sx: 0.2, sy: 1.28, sz: 0.24, color: OAK },
     { geo: box, x: 0, y: 1.66, z: 0.24, sx: 1.64, sy: 0.24, sz: 0.28, color: IRON }
   );
-  // 4 timber-and-iron siege wheels
   const wheelPos = [
     [-0.86, 0.38, -0.68],
     [0.86, 0.38, -0.68],
@@ -456,7 +736,7 @@ function buildCatapultTurretGeometry() {
   return merged;
 }
 
-// Catapult throwing arm & cup (~36 tris)
+// Catapult throwing arm & cup (~24 tris)
 function buildCatapultArmGeometry() {
   const parts = [];
   const box = new THREE.BoxGeometry(1, 1, 1);
@@ -482,24 +762,17 @@ function buildBarracksGeometry() {
   const ROOF_GOLD = 0xffd23f;
   const DOOR = 0x2c221b;
 
-  // Stone dais + main hall walls
   parts.push(
     { geo: box, x: 0, y: 0.18, z: 0, sx: 3.55, sy: 0.4, sz: 3.55, color: STONE_FOUND },
     { geo: box, x: 0, y: 1.08, z: 0, sx: 3.1, sy: 1.45, sz: 2.95, color: WALL },
-    // Timber corner posts & roof trim
     { geo: box, x: -1.5, y: 1.08, z: 1.42, sx: 0.22, sy: 1.48, sz: 0.22, color: TIMBER },
     { geo: box, x: 1.5, y: 1.08, z: 1.42, sx: 0.22, sy: 1.48, sz: 0.22, color: TIMBER },
     { geo: box, x: -1.5, y: 1.08, z: -1.42, sx: 0.22, sy: 1.48, sz: 0.22, color: TIMBER },
     { geo: box, x: 1.5, y: 1.08, z: -1.42, sx: 0.22, sy: 1.48, sz: 0.22, color: TIMBER },
-    // Dark arched entrance facing the courtyard (-X / +Z angled front)
     { geo: box, x: -1.56, y: 0.82, z: 0.1, sx: 0.14, sy: 0.96, sz: 0.88, color: DOOR },
-    // Blue royal shield emblem mounted above entrance
     { geo: box, x: -1.62, y: 1.48, z: 0.1, sx: 0.1, sy: 0.38, sz: 0.34, color: ROOF_BLUE },
-    // Stepped pyramid/hipped cobalt-blue roof
     { geo: roofPrism, x: 0, y: 2.42, z: 0, ry: Math.PI / 4, sx: 2.48, sy: 1.32, sz: 2.38, color: ROOF_BLUE },
-    // Golden finial crest on roof peak
     { geo: box, x: 0, y: 3.14, z: 0, sx: 0.26, sy: 0.28, sz: 0.26, color: ROOF_GOLD },
-    // Flagpole
     { geo: box, x: -1.42, y: 2.55, z: 1.38, sx: 0.1, sy: 1.65, sz: 0.1, color: TIMBER }
   );
 
@@ -522,7 +795,7 @@ function buildBannerFlagGeometry() {
   return merged;
 }
 
-// --- Pad CanvasTexture Drawing (ZERO Emoji Tofu Boxes — Pure Crisp Vector Coin + Bold Cost) ---
+// --- Ultra-Clean High-Contrast Pad CanvasTexture (Bold Cost + Vector Building Icon, Zero Clutter!) ---
 
 function drawRoundedRect(ctx, x, y, w, h, r) {
   const rad = Math.min(r, w * 0.5, h * 0.5);
@@ -542,34 +815,139 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
 function drawCrownCoinIcon(ctx, cx, cy, r) {
   ctx.save();
   ctx.translate(cx, cy);
-  // Outer golden coin rim
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, Math.PI * 2);
-  ctx.fillStyle = '#FFD23F';
+  ctx.fillStyle = '#FFC820';
   ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = '#9C6208';
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = '#B87000';
   ctx.stroke();
 
-  // Inner stamped ring
   ctx.beginPath();
-  ctx.arc(0, 0, r * 0.74, 0, Math.PI * 2);
-  ctx.fillStyle = '#F5B51C';
+  ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+  ctx.fillStyle = '#F5B014';
   ctx.fill();
 
-  // Crisp mini crown silhouette inside coin
-  const s = r * 0.48;
+  const s = r * 0.46;
   ctx.beginPath();
-  ctx.moveTo(-s, s * 0.55);
-  ctx.lineTo(-s, -s * 0.35);
-  ctx.lineTo(-s * 0.4, s * 0.05);
-  ctx.lineTo(0, -s * 0.65);
-  ctx.lineTo(s * 0.4, s * 0.05);
-  ctx.lineTo(s, -s * 0.35);
-  ctx.lineTo(s, s * 0.55);
+  ctx.moveTo(-s, s * 0.52);
+  ctx.lineTo(-s, -s * 0.34);
+  ctx.lineTo(-s * 0.4, s * 0.06);
+  ctx.lineTo(0, -s * 0.62);
+  ctx.lineTo(s * 0.4, s * 0.06);
+  ctx.lineTo(s, -s * 0.34);
+  ctx.lineTo(s, s * 0.52);
   ctx.closePath();
-  ctx.fillStyle = '#FFF5B8';
+  ctx.fillStyle = '#FFF6C2';
   ctx.fill();
+  ctx.restore();
+}
+
+function drawPadTypeIcon(ctx, type, cx, cy, r, accent) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  if (type === 'archer_tower') {
+    // Crisp battlements tower icon
+    ctx.fillStyle = accent;
+    ctx.fillRect(-r * 0.72, -r * 0.15, r * 1.44, r * 0.9);
+    ctx.fillRect(-r * 0.78, -r * 0.65, r * 0.42, r * 0.52);
+    ctx.fillRect(-r * 0.21, -r * 0.65, r * 0.42, r * 0.52);
+    ctx.fillRect(r * 0.36, -r * 0.65, r * 0.42, r * 0.52);
+  } else if (type === 'gold_mine') {
+    // Stacked gleaming gold bars
+    ctx.fillStyle = '#FFD23F';
+    ctx.strokeStyle = '#9C5E00';
+    ctx.lineWidth = 3;
+    const drawBar = (bx, by) => {
+      ctx.beginPath();
+      ctx.moveTo(bx - r * 0.44, by + r * 0.22);
+      ctx.lineTo(bx - r * 0.3, by - r * 0.22);
+      ctx.lineTo(bx + r * 0.3, by - r * 0.22);
+      ctx.lineTo(bx + r * 0.44, by + r * 0.22);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    };
+    drawBar(-r * 0.38, r * 0.24);
+    drawBar(r * 0.38, r * 0.24);
+    drawBar(0, -r * 0.22);
+  } else if (type === 'oil_trap') {
+    // Bright stylized flame drop
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.88);
+    ctx.quadraticCurveTo(r * 0.78, -r * 0.05, r * 0.52, r * 0.54);
+    ctx.quadraticCurveTo(0, r * 0.92, -r * 0.52, r * 0.54);
+    ctx.quadraticCurveTo(-r * 0.78, -r * 0.05, 0, -r * 0.88);
+    ctx.closePath();
+    ctx.fillStyle = '#FF7A18';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.28);
+    ctx.quadraticCurveTo(r * 0.34, r * 0.16, 0, r * 0.56);
+    ctx.quadraticCurveTo(-r * 0.34, r * 0.16, 0, -r * 0.28);
+    ctx.closePath();
+    ctx.fillStyle = '#FFE45E';
+    ctx.fill();
+  } else if (type === 'frost_tower') {
+    // Crisp cyan ice crystal diamond
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.9);
+    ctx.lineTo(r * 0.62, 0);
+    ctx.lineTo(0, r * 0.9);
+    ctx.lineTo(-r * 0.62, 0);
+    ctx.closePath();
+    ctx.fillStyle = '#5BE8FF';
+    ctx.fill();
+    ctx.strokeStyle = '#E0FAFF';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+  } else if (type === 'barricade') {
+    // Fortified shield/gate
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.72, -r * 0.58);
+    ctx.lineTo(r * 0.72, -r * 0.58);
+    ctx.lineTo(r * 0.62, r * 0.22);
+    ctx.lineTo(0, r * 0.82);
+    ctx.lineTo(-r * 0.62, r * 0.22);
+    ctx.closePath();
+    ctx.fillStyle = accent;
+    ctx.fill();
+  } else if (type === 'catapult') {
+    // Fiery boulder arc
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
+    ctx.fillStyle = '#FF6E1A';
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#FFD23F';
+    ctx.stroke();
+  } else if (type === 'barracks') {
+    // Crossed sword silhouette
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.58, r * 0.58);
+    ctx.lineTo(r * 0.58, -r * 0.58);
+    ctx.moveTo(-r * 0.58, -r * 0.58);
+    ctx.lineTo(r * 0.58, r * 0.58);
+    ctx.stroke();
+  } else {
+    // Keep crown
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.76, r * 0.45);
+    ctx.lineTo(-r * 0.76, -r * 0.35);
+    ctx.lineTo(-r * 0.28, r * 0.05);
+    ctx.lineTo(0, -r * 0.68);
+    ctx.lineTo(r * 0.28, r * 0.05);
+    ctx.lineTo(r * 0.76, -r * 0.35);
+    ctx.lineTo(r * 0.76, r * 0.45);
+    ctx.closePath();
+    ctx.fillStyle = '#FFD23F';
+    ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -580,93 +958,79 @@ function drawPadTexture(pad, affordable) {
   ctx.clearRect(0, 0, s, s);
 
   const isUpgrade = pad.level >= 1;
-  const padInset = 14;
+  const padInset = 12;
   const boxSize = s - padInset * 2;
   const progress = pad.cost > 0 ? clamp(pad.paid / pad.cost, 0, 1) : 0;
 
-  // 1) Translucent warm dark-slate square base (pops cleanly on sandy #E7CFAF courtyard!)
   ctx.save();
+  // 1) Crisp high-contrast dark obsidian plate (ultra-readable on sunlit sand!)
   drawRoundedRect(ctx, padInset, padInset, boxSize, boxSize, 26);
-  ctx.fillStyle = affordable
-    ? 'rgba(18, 22, 28, 0.72)'
-    : 'rgba(26, 22, 18, 0.56)';
+  ctx.fillStyle = affordable ? 'rgba(12, 16, 22, 0.88)' : 'rgba(16, 15, 18, 0.76)';
   ctx.fill();
 
-  // Glowing frame border (acid-lime + gold when affordable, crisp ivory/gold otherwise)
-  ctx.lineWidth = affordable ? 11 : 7;
-  ctx.strokeStyle = affordable
+  const borderColor = affordable
     ? '#C6FF2E'
-    : isUpgrade
-      ? '#FFD23F'
-      : 'rgba(255, 245, 222, 0.88)';
+    : pad.type === 'frost_tower'
+      ? '#5BE8FF'
+      : pad.type === 'oil_trap'
+        ? '#FF8A2B'
+        : isUpgrade
+          ? '#FFD23F'
+          : '#FFF3D4';
+  ctx.lineWidth = affordable ? 12 : 8;
+  ctx.strokeStyle = borderColor;
   ctx.stroke();
 
-  // Corner L-brackets for crisp iconic pad silhouette
-  const bLen = 28;
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = affordable ? '#FFD23F' : '#FFF7E2';
-  const b1 = padInset + 12;
-  const b2 = s - padInset - 12;
-  ctx.beginPath();
-  ctx.moveTo(b1, b1 + bLen); ctx.lineTo(b1, b1); ctx.lineTo(b1 + bLen, b1);
-  ctx.moveTo(b2 - bLen, b1); ctx.lineTo(b2, b1); ctx.lineTo(b2, b1 + bLen);
-  ctx.moveTo(b1, b2 - bLen); ctx.lineTo(b1, b2); ctx.lineTo(b1 + bLen, b2);
-  ctx.moveTo(b2 - bLen, b2); ctx.lineTo(b2, b2); ctx.lineTo(b2, b2 - bLen);
-  ctx.stroke();
-
-  // 2) Live pouring progress fill bar along bottom of pad when coins are pouring in
-  if (progress > 0.001) {
-    const barW = boxSize - 32;
-    const barH = 14;
-    const barX = padInset + 16;
-    const barY = s - padInset - 26;
-    drawRoundedRect(ctx, barX, barY, barW, barH, 7);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-    ctx.fill();
-    drawRoundedRect(ctx, barX, barY, Math.max(12, barW * progress), barH, 7);
-    ctx.fillStyle = '#FFD23F';
-    ctx.fill();
-  }
-
-  // 3) Top tag (Russian structure name or upgrade tier, auto-fit to pad width)
+  // 2) Top visual indicator: clean vector icon (or bold ▲ УР.N on upgrades) — zero clutter!
   const fontFam = '"Arial Black", "Segoe UI", system-ui, sans-serif';
-  const topTag = isUpgrade
-    ? `▲ УР.${pad.type === 'keep_upgrade' ? pad.level + 2 : pad.level + 1}`
-    : (pad.shortLabel || pad.label);
-  let tagSize = 24;
-  ctx.font = `900 ${tagSize}px ${fontFam}`;
-  while (tagSize > 14 && ctx.measureText(topTag).width > boxSize - 26) {
-    tagSize -= 2;
-    ctx.font = `900 ${tagSize}px ${fontFam}`;
+  if (isUpgrade) {
+    const upTag = `▲ УР.${pad.type === 'keep_upgrade' ? pad.level + 2 : pad.level + 1}`;
+    ctx.font = `900 32px ${fontFam}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = '#090B10';
+    ctx.strokeText(upTag, s * 0.5, 62);
+    ctx.fillStyle = affordable ? '#C6FF2E' : '#FFD23F';
+    ctx.fillText(upTag, s * 0.5, 62);
+  } else {
+    drawPadTypeIcon(ctx, pad.type, s * 0.5, 64, 28, affordable ? '#C6FF2E' : '#70B8FF');
   }
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = 'rgba(10, 12, 16, 0.9)';
-  ctx.strokeText(topTag, s * 0.5, 58);
-  ctx.fillStyle = affordable ? '#C6FF2E' : '#FFE8A6';
-  ctx.fillText(topTag, s * 0.5, 58);
 
-  // 4) HUGE remaining coin number + vector golden crown-coin (iconic "25 🪙" look!)
+  // 3) HUGE ultra-crisp bold white cost number + rich gold crown-coin
   const numText = String(Math.max(0, Math.ceil(pad.remaining)));
-  ctx.font = `900 84px ${fontFam}`;
+  ctx.font = `900 94px ${fontFam}`;
   const numW = ctx.measureText(numText).width;
-  const coinR = 26;
-  const gap = 12;
+  const coinR = 28;
+  const gap = 10;
   const totalW = numW + gap + coinR * 2;
   const startX = (s - totalW) * 0.5;
-  const centerY = 146;
+  const centerY = 158;
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
-  ctx.lineWidth = 14;
-  ctx.strokeStyle = '#0D1016';
+  ctx.lineWidth = 15;
+  ctx.strokeStyle = '#080A0F';
   ctx.strokeText(numText, startX, centerY);
   ctx.fillStyle = '#FFFFFF';
   ctx.fillText(numText, startX, centerY);
 
   drawCrownCoinIcon(ctx, startX + numW + gap + coinR, centerY - 2, coinR);
+
+  // 4) Clean progress bar along bottom edge only when coins are pouring in
+  if (progress > 0.001) {
+    const barW = boxSize - 34;
+    const barH = 14;
+    const barX = padInset + 17;
+    const barY = s - padInset - 26;
+    drawRoundedRect(ctx, barX, barY, barW, barH, 7);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+    ctx.fill();
+    drawRoundedRect(ctx, barX, barY, Math.max(12, barW * progress), barH, 7);
+    ctx.fillStyle = '#FFC820';
+    ctx.fill();
+  }
 
   ctx.restore();
   if (pad._padTex) {
@@ -676,12 +1040,15 @@ function drawPadTexture(pad, affordable) {
 
 function readPadDefsFromConfig() {
   const raw = CFG.PADS || CFG.default?.PADS;
-  if (!raw) return DEFAULT_PADS;
-  const list = Array.isArray(raw) ? raw : Object.values(raw);
-  if (!list.length) return DEFAULT_PADS;
-
+  const cfgList = raw ? (Array.isArray(raw) ? raw : Object.values(raw)) : [];
   const fallbackById = new Map(DEFAULT_PADS.map((p) => [p.id, p]));
-  return list.map((item) => {
+  const seen = new Set();
+  const merged = [];
+
+  for (let i = 0; i < cfgList.length; i++) {
+    const item = cfgList[i];
+    if (!item || !item.id) continue;
+    seen.add(item.id);
     const fb = fallbackById.get(item.id) || {};
     const type = item.type || fb.type || 'archer_tower';
     const baseCost = Number.isFinite(item.cost) ? item.cost : (fb.cost ?? 25);
@@ -694,7 +1061,6 @@ function readPadDefsFromConfig() {
     if (Array.isArray(item.costs) && item.costs.length >= maxLevel) {
       costs = item.costs.slice();
     } else if (Array.isArray(item.upgradeCosts) && item.upgradeCosts.length >= maxLevel) {
-      // config.js upgradeCosts already includes index 0 (e.g. [0, 35, 65] or [25, 40, 70] or [60, 95])
       costs = item.upgradeCosts.slice();
     } else if (Array.isArray(item.upgradeCosts)) {
       costs = [builtOnStart ? 0 : baseCost, ...item.upgradeCosts];
@@ -704,8 +1070,8 @@ function readPadDefsFromConfig() {
       costs = [builtOnStart ? 0 : baseCost, Math.round(baseCost * 1.55) + 10, Math.round(baseCost * 2.4) + 20];
     }
 
-    return {
-      id: item.id || fb.id,
+    merged.push({
+      id: item.id,
       type,
       x: Number.isFinite(item.x) ? item.x : (fb.x ?? 0),
       y: Number.isFinite(item.y) ? item.y : (fb.y ?? 2.0),
@@ -718,8 +1084,23 @@ function readPadDefsFromConfig() {
       maxLevel,
       label: item.ruName || item.label || fb.label || TYPE_LABEL_RU[type] || 'БАШНЯ',
       shortLabel: fb.label || TYPE_LABEL_RU[type] || item.label || 'БАШНЯ',
-    };
-  });
+    });
+  }
+
+  // Ensure any v2 default pads not yet in config are still present seamlessly
+  for (let i = 0; i < DEFAULT_PADS.length; i++) {
+    const fb = DEFAULT_PADS[i];
+    if (!seen.has(fb.id)) {
+      merged.push({
+        ...fb,
+        costs: fb.costs.slice(),
+        upgradeOffset: fb.upgradeOffset.slice(),
+        interactRadius: null,
+        shortLabel: fb.label,
+      });
+    }
+  }
+  return merged;
 }
 
 function getArcherStats(level) {
@@ -777,6 +1158,78 @@ function getCatapultStats(level) {
   };
 }
 
+function getGoldMineStats(level) {
+  const cfgTiers = CFG.TOWER_TIERS || CFG.default?.TOWER_TIERS;
+  const src = cfgTiers?.gold_mine;
+  const idx = clamp(level, 1, 3);
+  const fb = DEFAULT_GOLD_MINE_STATS[idx];
+  const entry = Array.isArray(src) ? (src[idx] || src[idx - 1]) : src?.[idx];
+  if (!entry) return fb;
+  return {
+    interval: Number.isFinite(entry.interval) && entry.interval > 0.5
+      ? entry.interval
+      : Number.isFinite(entry.dropInterval) && entry.dropInterval > 0.5
+        ? entry.dropInterval
+        : fb.interval,
+    coinsPerDrop: Number.isFinite(entry.coinsPerDrop)
+      ? entry.coinsPerDrop
+      : Number.isFinite(entry.coins)
+        ? entry.coins
+        : Number.isFinite(entry.amount)
+          ? entry.amount
+          : fb.coinsPerDrop,
+  };
+}
+
+function getOilTrapStats(level) {
+  const cfgTiers = CFG.TOWER_TIERS || CFG.default?.TOWER_TIERS;
+  const src = cfgTiers?.oil_trap;
+  const idx = clamp(level, 1, 3);
+  const fb = DEFAULT_OIL_TRAP_STATS[idx];
+  const entry = Array.isArray(src) ? (src[idx] || src[idx - 1]) : src?.[idx];
+  if (!entry) return fb;
+  return {
+    cooldown: Number.isFinite(entry.cooldown)
+      ? entry.cooldown
+      : Number.isFinite(entry.interval)
+        ? entry.interval
+        : fb.cooldown,
+    damage: Number.isFinite(entry.damage) ? entry.damage : fb.damage,
+    burnDps: Number.isFinite(entry.burnDps) ? entry.burnDps : fb.burnDps,
+    burnDuration: Number.isFinite(entry.burnDuration) ? entry.burnDuration : fb.burnDuration,
+    radius: Number.isFinite(entry.radius)
+      ? entry.radius
+      : Number.isFinite(entry.aoeRadius)
+        ? entry.aoeRadius
+        : fb.radius,
+  };
+}
+
+function getFrostTowerStats(level) {
+  const cfgTiers = CFG.TOWER_TIERS || CFG.default?.TOWER_TIERS;
+  const src = cfgTiers?.frost_tower;
+  const idx = clamp(level, 1, 3);
+  const fb = DEFAULT_FROST_STATS[idx];
+  const entry = Array.isArray(src) ? (src[idx] || src[idx - 1]) : src?.[idx];
+  if (!entry) return fb;
+  return {
+    range: Number.isFinite(entry.range) ? entry.range : fb.range,
+    cooldown: Number.isFinite(entry.cooldown)
+      ? entry.cooldown
+      : Number.isFinite(entry.fireRate) && entry.fireRate > 0
+        ? 1 / entry.fireRate
+        : fb.cooldown,
+    damage: Number.isFinite(entry.damage) ? entry.damage : fb.damage,
+    slowRadius: Number.isFinite(entry.slowRadius)
+      ? entry.slowRadius
+      : Number.isFinite(entry.aoeRadius)
+        ? entry.aoeRadius
+        : fb.slowRadius,
+    slowFactor: Number.isFinite(entry.slowFactor) ? entry.slowFactor : fb.slowFactor,
+    slowDuration: Number.isFinite(entry.slowDuration) ? entry.slowDuration : fb.slowDuration,
+  };
+}
+
 function getBarricadeTier(level) {
   const cfgTiers = CFG.TOWER_TIERS || CFG.default?.TOWER_TIERS;
   const src = cfgTiers?.barricade;
@@ -820,12 +1273,20 @@ export function createTowers({ scene, state, events, map } = {}) {
   root.name = 'throne_towers_root';
   if (scene) scene.add(root);
 
-  // Shared low-poly geometries (all MeshLambertMaterial -> blazing 60 FPS on mobile!)
+  // Shared low-poly vertex-colored geometries (<= 5,800 tris even with ALL 10 buildings built!)
   const archerGeo = buildBlueArcherGeometry();
   const goldHelmGeo = buildGoldHelmetGeometry();
   const archerTowerGeo = buildArcherTowerGeometry();
   const towerLv2Geo = buildTowerLv2TrimGeometry();
   const towerLv3Geo = buildTowerLv3BrazierGeometry();
+  const goldMineBaseGeo = buildGoldMineBaseGeometry();
+  const goldWheelGeo = buildGoldWheelGeometry();
+  const goldMineUpGeo = buildGoldMineUpgradeGeometry();
+  const oilGrateGeo = buildOilTrapGrateGeometry();
+  const oilBowlsGeo = buildOilTrapBowlsGeometry();
+  const oilFlameWallGeo = buildOilFlameWallGeometry();
+  const frostBaseGeo = buildFrostTowerBaseGeometry();
+  const frostCrystalGeo = buildFrostCrystalGeometry();
   const barricadeGeo = buildBarricadeGeometry();
   const barricadeRubbleGeo = buildBarricadeRubbleGeometry();
   const catapultBaseGeo = buildCatapultBaseGeometry();
@@ -841,7 +1302,14 @@ export function createTowers({ scene, state, events, map } = {}) {
   const barricadeMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const archerMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const goldHelmMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x3b2600 });
+  const frostCrystalMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x15799e });
   const fireBoulderMat = new THREE.MeshBasicMaterial({ color: 0xff6e1a });
+  const flameWallMat = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false,
+  });
   const hpBgMat = new THREE.MeshBasicMaterial({ color: 0x161214, side: THREE.DoubleSide });
   const hpFillMat = new THREE.MeshBasicMaterial({ color: 0x52e065, side: THREE.DoubleSide });
 
@@ -864,10 +1332,9 @@ export function createTowers({ scene, state, events, map } = {}) {
   // Pre-allocated scratch math objects (zero GC per frame!)
   const _dummy = new THREE.Object3D();
   const _flashCol = new THREE.Color();
+  const _redCol = new THREE.Color(0xff4433);
 
-  // Archer unit pool (9 slots per archer tower)
   const archerUnits = [];
-
   const padDefs = readPadDefsFromConfig();
   const pads = [];
   const padsById = new Map();
@@ -908,7 +1375,7 @@ export function createTowers({ scene, state, events, map } = {}) {
       side: THREE.DoubleSide,
     });
     const mesh = new THREE.Mesh(padPlaneGeo, mat);
-    mesh.rotation.x = -Math.PI / 2;
+    mesh.rotation.x = pad.type === 'oil_trap' ? -Math.PI / 2 + STAIR_SLOPE_RAD : -Math.PI / 2;
     mesh.renderOrder = 2;
     mesh.castShadow = false;
     mesh.receiveShadow = false;
@@ -938,7 +1405,7 @@ export function createTowers({ scene, state, events, map } = {}) {
       lv3Mesh.visible = false;
 
       const bannerPivot = new THREE.Group();
-      bannerPivot.position.set(1.56, 3.16, -1.56);
+      bannerPivot.position.set(1.56, 3.18, -1.56);
       const bannerMesh = new THREE.Mesh(bannerFlagGeo, structureMat);
       bannerMesh.castShadow = false;
       bannerPivot.add(bannerMesh);
@@ -948,7 +1415,6 @@ export function createTowers({ scene, state, events, map } = {}) {
       pad._lv3Mesh = lv3Mesh;
       pad._bannerPivot = bannerPivot;
 
-      // Register 9 archer slots in 3x3 grid for this tower
       pad._archerSlots = [];
       let slotIdx = 0;
       for (let r = -1; r <= 1; r++) {
@@ -961,7 +1427,7 @@ export function createTowers({ scene, state, events, map } = {}) {
             y: pad.buildY + ARCHER_DECK_Y,
             z: pad.buildZ + r * ARCHER_GRID_SPACING,
             yaw: 0,
-            fireTimer: 0.12 + slotIdx * 0.15 + ((pad.buildX > 0 ? 0.05 : 0.11)),
+            fireTimer: 0.12 + slotIdx * 0.15 + (pad.buildX > 0 ? 0.05 : 0.11),
             shotCount: slotIdx,
             recoil: 0,
             active: false,
@@ -971,12 +1437,59 @@ export function createTowers({ scene, state, events, map } = {}) {
           slotIdx++;
         }
       }
+    } else if (pad.type === 'gold_mine') {
+      const baseMesh = configureShadow(new THREE.Mesh(goldMineBaseGeo, structureMat));
+      const wheelPivot = new THREE.Group();
+      wheelPivot.position.set(1.58, 1.05, -0.35);
+      const wheelMesh = new THREE.Mesh(goldWheelGeo, goldHelmMat);
+      wheelMesh.castShadow = false;
+      wheelPivot.add(wheelMesh);
+
+      const upMesh = new THREE.Mesh(goldMineUpGeo, goldHelmMat);
+      upMesh.castShadow = false;
+      upMesh.visible = false;
+
+      structGroup.add(baseMesh, wheelPivot, upMesh);
+      pad._wheelPivot = wheelPivot;
+      pad._mineUpMesh = upMesh;
+      pad._mineTimer = 1.6;
+      pad._minePulse = 0;
+    } else if (pad.type === 'oil_trap') {
+      const grateMesh = new THREE.Mesh(oilGrateGeo, structureMat);
+      grateMesh.rotation.x = STAIR_SLOPE_RAD;
+      grateMesh.position.y = 0.06;
+      grateMesh.castShadow = false;
+      grateMesh.receiveShadow = false;
+
+      const bowlsMesh = configureShadow(new THREE.Mesh(oilBowlsGeo, structureMat));
+      const flameWall = new THREE.Mesh(oilFlameWallGeo, flameWallMat);
+      flameWall.position.y = 0.1;
+      flameWall.visible = false;
+      flameWall.castShadow = false;
+      flameWall.receiveShadow = false;
+
+      structGroup.add(grateMesh, bowlsMesh, flameWall);
+      pad._flameWall = flameWall;
+      pad._trapCooldown = 0.4;
+      pad._flameTimer = 0;
+    } else if (pad.type === 'frost_tower') {
+      const baseMesh = configureShadow(new THREE.Mesh(frostBaseGeo, structureMat));
+      const crystalPivot = new THREE.Group();
+      crystalPivot.position.set(0, 3.35, 0);
+      const crystalMesh = new THREE.Mesh(frostCrystalGeo, frostCrystalMat);
+      crystalMesh.castShadow = false;
+      crystalMesh.receiveShadow = false;
+      crystalPivot.add(crystalMesh);
+
+      structGroup.add(baseMesh, crystalPivot);
+      pad._crystalPivot = crystalPivot;
+      pad._frostCooldown = 0.45;
+      pad._frostPulse = 0;
     } else if (pad.type === 'barricade') {
       const intactMesh = configureShadow(new THREE.Mesh(barricadeGeo, barricadeMat));
       const rubbleMesh = new THREE.Mesh(barricadeRubbleGeo, structureMat);
       rubbleMesh.visible = false;
 
-      // Compact world-space HP bar shown only while barricade is damaged
       const hpGroup = new THREE.Group();
       hpGroup.position.set(0, 2.05, 0);
       hpGroup.rotation.x = -0.55;
@@ -1030,24 +1543,26 @@ export function createTowers({ scene, state, events, map } = {}) {
   function syncPadPositionAndVisibility(pad) {
     const isMaxed = pad.level >= pad.maxLevel;
     const isUpgrade = pad.level >= 1;
+    const isStairPad = pad.type === 'barricade' || pad.type === 'oil_trap';
 
     if (isUpgrade && !isMaxed) {
       pad.x = pad.buildX + pad.upgradeOffset[0];
       pad.z = pad.buildZ + pad.upgradeOffset[1];
       pad.y = typeof map?.getGroundY === 'function' ? map.getGroundY(pad.x, pad.z) : pad.buildY;
-      pad.radius = 2.2;
-      pad._padScale = 2.15;
+      pad.radius = pad.type === 'oil_trap' ? 1.8 : 2.2;
+      pad._padScale = pad.type === 'oil_trap' ? 2.0 : 2.15;
     } else {
       pad.x = pad.buildX;
       pad.z = pad.buildZ;
       pad.y = pad.buildY;
-      pad.radius = pad.type === 'barricade' ? 1.85 : 2.3;
-      pad._padScale = pad.type === 'barricade' ? 2.25 : 3.05;
+      pad.radius = isStairPad ? 1.85 : 2.3;
+      pad._padScale = isStairPad ? 2.2 : 3.0;
     }
 
     if (pad._padMesh) {
       pad._padMesh.visible = !isMaxed;
-      pad._padMesh.position.set(pad.x, pad.y + 0.045, pad.z);
+      const yLift = pad.type === 'oil_trap' ? 0.16 : 0.045;
+      pad._padMesh.position.set(pad.x, pad.y + yLift, pad.z);
       pad._padMesh.scale.set(pad._padScale, pad._padScale, 1);
     }
 
@@ -1062,6 +1577,8 @@ export function createTowers({ scene, state, events, map } = {}) {
       for (let i = 0; i < pad._archerSlots.length; i++) {
         pad._archerSlots[i].active = active;
       }
+    } else if (pad.type === 'gold_mine') {
+      if (pad._mineUpMesh) pad._mineUpMesh.visible = pad.level >= 2;
     } else if (pad.type === 'barricade') {
       if (pad._intactMesh) pad._intactMesh.visible = pad.level >= 1 && pad.hp > 0;
       if (pad._rubbleMesh) pad._rubbleMesh.visible = pad.level >= 1 && pad.hp <= 0;
@@ -1145,7 +1662,6 @@ export function createTowers({ scene, state, events, map } = {}) {
     pad.level += 1;
     const isInitialBuild = pad.level === 1;
 
-    // Advance stage cost for next upgrade tier
     if (pad.level < pad.maxLevel) {
       const nextCost = pad.costs[pad.level] ?? Math.round((pad.cost || 35) * 1.65);
       pad.cost = nextCost;
@@ -1165,6 +1681,12 @@ export function createTowers({ scene, state, events, map } = {}) {
       pad.maxHp = Math.round(tier.maxHp * getHpMultiplier());
       pad.hp = pad.maxHp;
       pad.spikesDamage = tier.spikesDamage;
+    } else if (pad.type === 'gold_mine') {
+      pad._mineTimer = 1.2;
+    } else if (pad.type === 'oil_trap') {
+      pad._trapCooldown = 0.25;
+    } else if (pad.type === 'frost_tower') {
+      pad._frostCooldown = 0.35;
     } else if (pad.type === 'keep_upgrade') {
       const tier = getKeepUpgradeTier(pad.level);
       const newKeepLv = tier.keepLevel || (pad.level + 1);
@@ -1194,7 +1716,9 @@ export function createTowers({ scene, state, events, map } = {}) {
       const fxX = pad.type === 'keep_upgrade' ? -5.5 : pad.buildX;
       const fxY = pad.type === 'keep_upgrade' ? 2.6 : pad.buildY + 1.0;
       const fxZ = pad.type === 'keep_upgrade' ? -7.5 : pad.buildZ;
-      combatFx?.spawnBurst?.(fxX, fxY, fxZ, 0xffd23f, 20);
+      const burstCol =
+        pad.type === 'frost_tower' ? 0x5be8ff : pad.type === 'oil_trap' ? 0xff7a18 : 0xffd23f;
+      combatFx?.spawnBurst?.(fxX, fxY, fxZ, burstCol, 20);
       combatFx?.spawnSlashRing?.(fxX, pad.buildY + 0.12, fxZ, 3.2, 0xc6ff2e);
 
       const evName = isInitialBuild && pad.type !== 'keep_upgrade' ? 'pad:built' : 'pad:upgraded';
@@ -1209,7 +1733,6 @@ export function createTowers({ scene, state, events, map } = {}) {
       };
       events?.emit?.(evName, payload);
       if (pad.type === 'keep_upgrade' && isInitialBuild) {
-        // Also fire pad:built if any listener watches keep first upgrade
         events?.emit?.('pad:built', payload);
       }
     }
@@ -1294,6 +1817,16 @@ export function createTowers({ scene, state, events, map } = {}) {
         pad._queuedSecondShot = 0;
         if (pad._armPivot) pad._armPivot.rotation.x = 0;
         if (pad._loadedBoulder) pad._loadedBoulder.visible = true;
+      } else if (pad.type === 'gold_mine') {
+        pad._mineTimer = 1.6;
+        pad._minePulse = 0;
+      } else if (pad.type === 'oil_trap') {
+        pad._trapCooldown = 0.4;
+        pad._flameTimer = 0;
+        if (pad._flameWall) pad._flameWall.visible = false;
+      } else if (pad.type === 'frost_tower') {
+        pad._frostCooldown = 0.45;
+        pad._frostPulse = 0;
       }
       for (let a = 0; a < pad._archerSlots.length; a++) {
         const u = pad._archerSlots[a];
@@ -1333,16 +1866,17 @@ export function createTowers({ scene, state, events, map } = {}) {
     return { x: tx, y: ty, z: tz, idx: target.idx, isBoss: Boolean(target.isBoss) };
   }
 
-  function updateArchers(dt, horde, combatFx) {
+  function updateArchers(dt, horde, combatFx, hasFireBlessing) {
     const rateMult = getTowerFireRateMult();
     for (let p = 0; p < pads.length; p++) {
       const pad = pads[p];
       if (pad.type !== 'archer_tower' || pad.level < 1) continue;
 
       const stats = getArcherStats(pad.level);
+      const isFlaming = stats.flaming || hasFireBlessing;
+      const arrowColor = isFlaming ? 0xff7a1f : stats.color;
       const slots = pad._archerSlots;
 
-      // Tower-wide target lookup once per frame (fast O(1) lookup, avoids 9 redundant scans!)
       const rawTarget = horde?.getNearestTarget?.(pad.buildX, pad.buildZ, stats.range);
       const target = extractTargetCoords(rawTarget);
 
@@ -1362,7 +1896,6 @@ export function createTowers({ scene, state, events, map } = {}) {
 
           u.fireTimer -= dt * rateMult;
           if (u.fireTimer <= 0) {
-            // Slight organic jitter so 9 archers rain a continuous stream of golden arrows
             u.fireTimer = stats.fireInterval * (0.86 + ((u.shotCount * 37) % 28) * 0.01);
             u.shotCount += 1;
             u.recoil = 1.0;
@@ -1383,8 +1916,10 @@ export function createTowers({ scene, state, events, map } = {}) {
                 tz: target.z + oz,
                 damage: stats.damage,
                 speed: stats.arrowSpeed,
-                color: stats.color,
-                flaming: stats.flaming,
+                color: arrowColor,
+                flaming: isFlaming,
+                isFire: isFlaming,
+                fire: isFlaming,
                 targetIdx: v === 0 ? target.idx : -1,
                 isBoss: Boolean(target.isBoss) && v === 0,
                 source: 'tower',
@@ -1439,19 +1974,18 @@ export function createTowers({ scene, state, events, map } = {}) {
     if (helmIdx > 0) helmInstMesh.instanceMatrix.needsUpdate = true;
   }
 
-  function updateCatapults(dt, horde, combatFx) {
+  function updateCatapults(dt, horde, combatFx, blastMult) {
     const rateMult = getTowerFireRateMult();
     for (let i = 0; i < pads.length; i++) {
       const pad = pads[i];
       if (pad.type !== 'catapult' || pad.level < 1) continue;
 
       const stats = getCatapultStats(pad.level);
+      const effRadius = stats.aoeRadius * blastMult;
 
-      // Animate throwing arm whip-forward + smooth reload
       if (pad._armAnim > 0) {
         pad._armAnim = Math.max(0, pad._armAnim - dt * 2.2);
-        const t = 1 - pad._armAnim; // 0..1
-        // Fast whip forward (+1.05 rad) in first 20%, slow wind-back to -0.22 rad
+        const t = 1 - pad._armAnim;
         const angle = t < 0.22 ? (t / 0.22) * 1.1 : 1.1 - ((t - 0.22) / 0.78) * 1.32;
         if (pad._armPivot) pad._armPivot.rotation.x = angle;
         if (pad._loadedBoulder) pad._loadedBoulder.visible = t > 0.65;
@@ -1473,7 +2007,6 @@ export function createTowers({ scene, state, events, map } = {}) {
         pad._catapultYaw += diff * Math.min(1, dt * 4.5);
         if (pad._turretGroup) pad._turretGroup.rotation.y = pad._catapultYaw;
 
-        // Handle staggered twin boulder shot on Lv3
         if (pad._queuedSecondShot > 0) {
           pad._queuedSecondShot -= dt;
           if (pad._queuedSecondShot <= 0) {
@@ -1485,8 +2018,8 @@ export function createTowers({ scene, state, events, map } = {}) {
               ty: target.y,
               tz: target.z + (Math.random() - 0.5) * 2.2,
               damage: stats.damage * 0.85,
-              radius: stats.aoeRadius,
-              aoeRadius: stats.aoeRadius,
+              radius: effRadius,
+              aoeRadius: effRadius,
               speed: stats.boulderSpeed,
               color: 0xff5a18,
             });
@@ -1505,8 +2038,8 @@ export function createTowers({ scene, state, events, map } = {}) {
             ty: target.y,
             tz: target.z,
             damage: stats.damage,
-            radius: stats.aoeRadius,
-            aoeRadius: stats.aoeRadius,
+            radius: effRadius,
+            aoeRadius: effRadius,
             speed: stats.boulderSpeed,
             color: 0xff6e1a,
           });
@@ -1514,6 +2047,193 @@ export function createTowers({ scene, state, events, map } = {}) {
             pad._queuedSecondShot = 0.32;
           }
         }
+      }
+    }
+  }
+
+  function updateGoldMines(dt, combatFx) {
+    const isPlayingWave = !state || (state.phase === 'playing' && (state.waveRestTimer || 0) <= 0);
+    const rateMult = (state?.rallyTimer || 0) > 0 ? 1.45 : 1.0;
+
+    for (let i = 0; i < pads.length; i++) {
+      const pad = pads[i];
+      if (pad.type !== 'gold_mine' || pad.level < 1) continue;
+
+      const stats = getGoldMineStats(pad.level);
+
+      // Spin golden mint wheel continuously (faster on higher tiers & Rally!)
+      if (pad._wheelPivot) {
+        pad._wheelPivot.rotation.x += dt * (1.8 + pad.level * 0.65) * rateMult;
+      }
+
+      if (pad._minePulse > 0) {
+        pad._minePulse = Math.max(0, pad._minePulse - dt * 4.5);
+        if (pad._popAnim <= 0 && pad._structGroup) {
+          const p = Math.sin(pad._minePulse * Math.PI) * 0.08;
+          pad._structGroup.scale.set(1 + p, 1 - p * 0.6, 1 + p);
+        }
+      }
+
+      if (!isPlayingWave) continue;
+
+      pad._mineTimer -= dt * rateMult;
+      if (pad._mineTimer <= 0) {
+        pad._mineTimer = stats.interval;
+        pad._minePulse = 1.0;
+
+        const totalGold = stats.coinsPerDrop;
+        // Split into 4..7 lively physical gold coins summing to exact +4 / +8 / +14!
+        const pieces = totalGold <= 4 ? totalGold : totalGold <= 8 ? 4 : 7;
+        const baseVal = Math.floor(totalGold / pieces);
+        let remainder = totalGold - baseVal * pieces;
+
+        for (let k = 0; k < pieces; k++) {
+          const val = baseVal + (remainder > 0 ? 1 : 0);
+          if (remainder > 0) remainder--;
+          const spreadAngle = -0.85 + (k / Math.max(1, pieces - 1)) * 1.7;
+          const dist = 1.8 + (k % 2) * 0.55;
+          const cx = pad.buildX + Math.sin(spreadAngle) * dist;
+          const cz = pad.buildZ + Math.cos(spreadAngle) * dist;
+          const cy = (typeof map?.getGroundY === 'function' ? map.getGroundY(cx, cz) : pad.buildY) + 0.55;
+          combatFx?.spawnCoin?.(cx, cy, cz, val);
+        }
+
+        combatFx?.spawnBurst?.(pad.buildX, pad.buildY + 1.25, pad.buildZ + 0.8, 0xffd23f, 8);
+        events?.emit?.('mine:drop', {
+          id: pad.id,
+          level: pad.level,
+          amount: totalGold,
+          coins: totalGold,
+          x: pad.buildX,
+          y: pad.buildY + 1.4,
+          z: pad.buildZ,
+        });
+      }
+    }
+  }
+
+  function updateOilTraps(dt, horde, combatFx, blastMult) {
+    const rateMult = (state?.rallyTimer || 0) > 0 ? 1.35 : 1.0;
+
+    for (let i = 0; i < pads.length; i++) {
+      const pad = pads[i];
+      if (pad.type !== 'oil_trap' || pad.level < 1) continue;
+
+      const stats = getOilTrapStats(pad.level);
+
+      // Flickering 3D flame wall visual when active
+      if (pad._flameTimer > 0) {
+        pad._flameTimer = Math.max(0, pad._flameTimer - dt);
+        if (pad._flameWall) {
+          pad._flameWall.visible = pad._flameTimer > 0;
+          const fade = clamp(pad._flameTimer / 0.95, 0, 1);
+          const flicker = 0.88 + Math.sin(elapsed * 32 + i) * 0.16;
+          pad._flameWall.scale.set(1, Math.max(0.15, fade * flicker), 1);
+          flameWallMat.opacity = Math.min(0.95, fade * 1.15);
+        }
+      } else if (pad._flameWall && pad._flameWall.visible) {
+        pad._flameWall.visible = false;
+      }
+
+      if (pad._trapCooldown > 0) {
+        pad._trapCooldown = Math.max(0, pad._trapCooldown - dt * rateMult);
+        continue;
+      }
+
+      // Only ignite when enemies are actually stepping onto the stairs!
+      const rawTarget = horde?.getNearestTarget?.(pad.buildX, pad.buildZ, stats.radius + 0.35);
+      if (!rawTarget) continue;
+
+      pad._trapCooldown = stats.cooldown;
+      pad._flameTimer = 0.95;
+
+      const effRadius = stats.radius * blastMult;
+      horde?.damageArea?.(pad.buildX, pad.buildZ, effRadius, stats.damage, 2.2, combatFx);
+      horde?.applyBurn?.(pad.buildX, pad.buildZ, effRadius + 0.3, stats.burnDps, stats.burnDuration);
+
+      if (typeof combatFx?.spawnFlameWave === 'function') {
+        combatFx.spawnFlameWave(pad.buildX, pad.buildY + 0.1, pad.buildZ, 5.8);
+      } else {
+        combatFx?.spawnSlashRing?.(pad.buildX, pad.buildY + 0.18, pad.buildZ, effRadius, 0xff7a18);
+      }
+      combatFx?.spawnBurst?.(pad.buildX, pad.buildY + 0.5, pad.buildZ, 0xff7a18, 16);
+
+      events?.emit?.('trap:ignite', {
+        id: pad.id,
+        level: pad.level,
+        damage: stats.damage,
+        x: pad.buildX,
+        y: pad.buildY + 0.8,
+        z: pad.buildZ,
+      });
+    }
+  }
+
+  function updateFrostTowers(dt, horde, combatFx) {
+    const rateMult = getTowerFireRateMult();
+
+    for (let i = 0; i < pads.length; i++) {
+      const pad = pads[i];
+      if (pad.type !== 'frost_tower' || pad.level < 1) continue;
+
+      const stats = getFrostTowerStats(pad.level);
+
+      if (pad._frostPulse > 0) {
+        pad._frostPulse = Math.max(0, pad._frostPulse - dt * 4.0);
+      }
+
+      // Spin & gently bob floating cyan crystal above the marble spire!
+      if (pad._crystalPivot) {
+        pad._crystalPivot.rotation.y += dt * (1.7 + pad.level * 0.45 + pad._frostPulse * 4.5);
+        pad._crystalPivot.position.y = 3.35 + Math.sin(elapsed * 3.4 + i) * 0.18 + pad._frostPulse * 0.25;
+        const cs = 1 + pad.level * 0.08 + pad._frostPulse * 0.22;
+        pad._crystalPivot.scale.set(cs, cs, cs);
+      }
+
+      pad._frostCooldown -= dt * rateMult;
+      if (pad._frostCooldown > 0) continue;
+
+      const rawTarget =
+        horde?.getDensestCluster?.(pad.buildX, pad.buildZ, stats.range) ||
+        horde?.getNearestTarget?.(pad.buildX, pad.buildZ, stats.range);
+      const target = extractTargetCoords(rawTarget);
+      if (!target) continue;
+
+      pad._frostCooldown = stats.cooldown;
+      pad._frostPulse = 1.0;
+
+      const fx = pad.buildX;
+      const fy = pad.buildY + 3.45;
+      const fz = pad.buildZ;
+
+      if (typeof combatFx?.spawnFrostOrb === 'function') {
+        combatFx.spawnFrostOrb({
+          fromX: fx,
+          fromY: fy,
+          fromZ: fz,
+          x: fx,
+          y: fy,
+          z: fz,
+          targetX: target.x,
+          targetZ: target.z,
+          tx: target.x,
+          ty: target.y + 0.4,
+          tz: target.z,
+          dmg: stats.damage,
+          damage: stats.damage,
+          slowRadius: stats.slowRadius,
+          radius: stats.slowRadius,
+          slowFactor: stats.slowFactor,
+          slowDuration: stats.slowDuration,
+          level: pad.level,
+        });
+      } else {
+        // Fallback if combatFx.spawnFrostOrb isn't mocked
+        horde?.damageArea?.(target.x, target.z, stats.slowRadius, stats.damage, 1.5, combatFx);
+        horde?.applySlow?.(target.x, target.z, stats.slowRadius, stats.slowFactor, stats.slowDuration);
+        combatFx?.spawnSlashRing?.(target.x, target.y + 0.15, target.z, stats.slowRadius, 0x5be8ff);
+        combatFx?.spawnBurst?.(target.x, target.y + 0.6, target.z, 0x5be8ff, 12);
+        events?.emit?.('frost:hit', { x: target.x, y: target.y + 0.6, z: target.z, level: pad.level });
       }
     }
   }
@@ -1531,8 +2251,7 @@ export function createTowers({ scene, state, events, map } = {}) {
       // Spring pop-out animation on build / upgrade / repair
       if (pad._popAnim > 0) {
         pad._popAnim = Math.max(0, pad._popAnim - dt * 2.25);
-        const t = 1 - pad._popAnim; // 0..1
-        // Elastic bounce from 0.1 -> overshoot 1.22 -> settle 1.0
+        const t = 1 - pad._popAnim;
         const overshoot = Math.sin(t * Math.PI * 2.2) * Math.exp(-t * 3.6) * 0.28;
         const baseGrow = Math.min(1, t * 4.5);
         const sy = Math.max(0.08, baseGrow + overshoot);
@@ -1540,7 +2259,7 @@ export function createTowers({ scene, state, events, map } = {}) {
         if (pad._structGroup) {
           pad._structGroup.scale.set(sXZ, sy, sXZ);
         }
-      } else if (pad._structGroup && pad._structGroup.scale.y !== 1) {
+      } else if (pad._structGroup && pad._structGroup.scale.y !== 1 && !(pad.type === 'gold_mine' && pad._minePulse > 0)) {
         pad._structGroup.scale.set(1, 1, 1);
       }
 
@@ -1553,7 +2272,7 @@ export function createTowers({ scene, state, events, map } = {}) {
       // Barricade hit flash decay
       if (pad.type === 'barricade' && pad._hitFlash > 0) {
         pad._hitFlash = Math.max(0, pad._hitFlash - dt * 6.5);
-        _flashCol.setHex(0xffffff).lerp(new THREE.Color(0xff4433), pad._hitFlash * 0.55);
+        _flashCol.setHex(0xffffff).lerp(_redCol, pad._hitFlash * 0.55);
         barricadeMat.color.copy(_flashCol);
         if (pad._hitFlash <= 0.001) {
           barricadeMat.color.setHex(0xffffff);
@@ -1569,7 +2288,7 @@ export function createTowers({ scene, state, events, map } = {}) {
         const pulse = pad._affordable ? 1 + Math.sin(elapsed * 6.2 + i) * 0.048 : 1.0;
         const s = pad._padScale * pulse;
         pad._padMesh.scale.set(s, s, 1);
-        pad._padMat.opacity = pad._affordable ? 0.92 + Math.sin(elapsed * 6.2 + i) * 0.08 : 0.86;
+        pad._padMat.opacity = pad._affordable ? 0.94 + Math.sin(elapsed * 6.2 + i) * 0.06 : 0.88;
       }
 
       if (pad._cooldownTimer > 0) {
@@ -1582,7 +2301,6 @@ export function createTowers({ scene, state, events, map } = {}) {
         continue;
       }
 
-      // Trigger when King stands directly on the build / upgrade marker pad
       const dx = kx - pad.x;
       const dz = kz - pad.z;
       const distSq = dx * dx + dz * dz;
@@ -1594,9 +2312,10 @@ export function createTowers({ scene, state, events, map } = {}) {
         continue;
       }
 
-      // Brief dwell grace on unbuilt pads so sprinting across stairs (pad_barricade) never steals coins
-      if (pad.level === 0) {
-        const dwellReq = pad.type === 'barricade' && pad.paid === 0 ? 0.36 : 0.22;
+      // Brief dwell grace so sprinting down stairs across pad_barricade / pad_oil_trap never steals coins!
+      const isStairPad = pad.type === 'barricade' || pad.type === 'oil_trap';
+      if (pad.level === 0 || pad.type === 'oil_trap') {
+        const dwellReq = isStairPad && pad.paid === 0 ? 0.36 : 0.22;
         if (pad._dwellTimer < dwellReq) {
           pad._dwellTimer += dt;
           continue;
@@ -1613,14 +2332,7 @@ export function createTowers({ scene, state, events, map } = {}) {
         pad.remaining -= 1;
         spentThisFrame = true;
 
-        combatFx?.spawnSpendCoin?.(
-          kx,
-          ky + 1.05,
-          kz,
-          pad.x,
-          pad.y + 0.35,
-          pad.z
-        );
+        combatFx?.spawnSpendCoin?.(kx, ky + 1.05, kz, pad.x, pad.y + 0.35, pad.z);
         events?.emit?.('pad:coin_in', {
           id: pad.id,
           type: pad.type,
@@ -1644,14 +2356,29 @@ export function createTowers({ scene, state, events, map } = {}) {
     }
   }
 
-  function update(dt, kingPos, horde, combatFx) {
+  function update(dt, kingPos, horde, combatFx, blessingMods = null) {
     if (!Number.isFinite(dt) || dt <= 0) return;
     const stepDt = Math.min(dt, 0.1);
     elapsed += stepDt;
 
+    const mods = blessingMods || state?.blessingMods || null;
+    const hasFireBlessing = Boolean(
+      mods?.fireArrows ||
+        (Array.isArray(state?.activeBlessings) && state.activeBlessings.includes('fire_arrows'))
+    );
+    const blastMult =
+      Number.isFinite(mods?.blastRadiusMult) && mods.blastRadiusMult > 0
+        ? mods.blastRadiusMult
+        : Number.isFinite(state?.blastRadiusMult) && state.blastRadiusMult > 0
+          ? state.blastRadiusMult
+          : 1.0;
+
     updatePadInteractions(stepDt, kingPos, combatFx);
-    updateArchers(stepDt, horde, combatFx);
-    updateCatapults(stepDt, horde, combatFx);
+    updateArchers(stepDt, horde, combatFx, hasFireBlessing);
+    updateCatapults(stepDt, horde, combatFx, blastMult);
+    updateGoldMines(stepDt, combatFx);
+    updateOilTraps(stepDt, horde, combatFx, blastMult);
+    updateFrostTowers(stepDt, horde, combatFx);
     syncArcherInstances(elapsed);
   }
 
@@ -1673,7 +2400,6 @@ export function createTowers({ scene, state, events, map } = {}) {
     };
   }
 
-  // Reusable barricade handle returned to horde.js when barricade is alive
   const barricadeHandle = {
     id: 'pad_barricade',
     active: false,
@@ -1789,6 +2515,14 @@ export function createTowers({ scene, state, events, map } = {}) {
     archerTowerGeo.dispose();
     towerLv2Geo.dispose();
     towerLv3Geo.dispose();
+    goldMineBaseGeo.dispose();
+    goldWheelGeo.dispose();
+    goldMineUpGeo.dispose();
+    oilGrateGeo.dispose();
+    oilBowlsGeo.dispose();
+    oilFlameWallGeo.dispose();
+    frostBaseGeo.dispose();
+    frostCrystalGeo.dispose();
     barricadeGeo.dispose();
     barricadeRubbleGeo.dispose();
     catapultBaseGeo.dispose();
@@ -1804,12 +2538,13 @@ export function createTowers({ scene, state, events, map } = {}) {
     barricadeMat.dispose();
     archerMat.dispose();
     goldHelmMat.dispose();
+    frostCrystalMat.dispose();
     fireBoulderMat.dispose();
+    flameWallMat.dispose();
     hpBgMat.dispose();
     hpFillMat.dispose();
   }
 
-  // Build all structures & initialize the 2 starting towers immediately!
   initPads();
   resetAllPads();
 

@@ -7,9 +7,12 @@ const GOLD = '#FFD23F';
 const CRIMSON = '#FF2B55';
 const WHITE = '#FAFCFF';
 const ROYAL_BLUE = '#4DA3FF';
+const METEOR_ORANGE = '#FF6B2B';
+const FROST_CYAN = '#5BE8FF';
 
 const WHIRLWIND_COOLDOWN_FALLBACK = 6.0;
 const RALLY_COOLDOWN_FALLBACK = 15.0;
+const DEFAULT_MAX_WAVES = 7;
 const TUTORIAL_AUTO_HIDE_SEC = 4.2;
 const TUTORIAL_FADE_MS = 300;
 const BANNER_DEFAULT_DURATION = 1.9;
@@ -39,10 +42,53 @@ const UPGRADE_ICON_SVGS = Object.freeze({
   start_gold:
     '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' +
     '<path d="M5 17L7 7l5 4 5-4 2 10H5zm1 2h12v2H6v-2z"></path></svg>',
+  armor:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6l7-3z"></path><path d="M9 12l2 2 4-4"></path></svg>',
+});
+
+const BLESSING_ICON_SVGS = Object.freeze({
+  chain_lightning:
+    '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="13 2 3 14 11.5 14 10.5 22 21 10 12.5 10 13 2"></polygon></svg>',
+  lightning:
+    '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="13 2 3 14 11.5 14 10.5 22 21 10 12.5 10 13 2"></polygon></svg>',
+  fire_arrows:
+    '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2.2c.4 2.8-1.1 4.8-2.6 6.3-1.2 1.2-2.2 2.4-2.2 4.3 0 1.8 1.4 3.2 3.3 3.2 2.2 0 3.7-1.8 3.7-4.1 0-1.2-.4-2.5-1.1-3.6 2.9 1.4 4.9 4.5 4.9 7.8 0 4.2-3.3 7.4-7.5 7.4s-7.5-3.2-7.5-7.4c0-3.7 2.2-6.7 4.7-9.2 1.6-1.6 3.2-3.1 4.3-4.7z"></path></svg>',
+  fire:
+    '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 2.2c.4 2.8-1.1 4.8-2.6 6.3-1.2 1.2-2.2 2.4-2.2 4.3 0 1.8 1.4 3.2 3.3 3.2 2.2 0 3.7-1.8 3.7-4.1 0-1.2-.4-2.5-1.1-3.6 2.9 1.4 4.9 4.5 4.9 7.8 0 4.2-3.3 7.4-7.5 7.4s-7.5-3.2-7.5-7.4c0-3.7 2.2-6.7 4.7-9.2 1.6-1.6 3.2-3.1 4.3-4.7z"></path></svg>',
+  gold_magnet: UPGRADE_ICON_SVGS.magnet,
+  magnet: UPGRADE_ICON_SVGS.magnet,
+  warhorse:
+    '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.5 6.5c-.6-1.2-1.8-2-3.2-2.2l-1.3-1.8c-.3-.4-1-.2-1 .3v1.5c-2 .3-3.7 1.4-4.8 3L6 10.6c-.8.8-1 2-.5 3l1.1 2.2-1.4 3.5c-.3.7.2 1.5 1 1.5h2.2c.5 0 .9-.3 1.1-.8l1.2-3h3.2l.8 3c.1.5.6.8 1.1.8h2c.7 0 1.2-.7 1-1.4l-1.1-3.8c1.5-1.1 2.4-2.8 2.4-4.7 0-1.6-.2-3-.6-4.4z"></path></svg>',
+  horse:
+    '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.5 6.5c-.6-1.2-1.8-2-3.2-2.2l-1.3-1.8c-.3-.4-1-.2-1 .3v1.5c-2 .3-3.7 1.4-4.8 3L6 10.6c-.8.8-1 2-.5 3l1.1 2.2-1.4 3.5c-.3.7.2 1.5 1 1.5h2.2c.5 0 .9-.3 1.1-.8l1.2-3h3.2l.8 3c.1.5.6.8 1.1.8h2c.7 0 1.2-.7 1-1.4l-1.1-3.8c1.5-1.1 2.4-2.8 2.4-4.7 0-1.6-.2-3-.6-4.4z"></path></svg>',
+  mega_boulders:
+    '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 14.8 7.5 21 6.5 17 11.8 21.5 16.5 15.2 16.8 13.5 22.5 10.2 17.5 4 19 7.2 13.4 2.5 9.2 8.8 8.6 12 2"></polygon></svg>',
+  blast:
+    '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 14.8 7.5 21 6.5 17 11.8 21.5 16.5 15.2 16.8 13.5 22.5 10.2 17.5 4 19 7.2 13.4 2.5 9.2 8.8 8.6 12 2"></polygon></svg>',
+  champion_knights: UPGRADE_ICON_SVGS.armor,
+  shield: UPGRADE_ICON_SVGS.armor,
+  frost_whirlwind:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="2" x2="12" y2="22"></line><line x1="2" y1="12" x2="22" y2="12"></line><line x1="4.9" y1="4.9" x2="19.1" y2="19.1"></line><line x1="19.1" y1="4.9" x2="4.9" y2="19.1"></line></svg>',
+  frost:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="2" x2="12" y2="22"></line><line x1="2" y1="12" x2="22" y2="12"></line><line x1="4.9" y1="4.9" x2="19.1" y2="19.1"></line><line x1="19.1" y1="4.9" x2="4.9" y2="19.1"></line></svg>',
+  royal_rush: UPGRADE_ICON_SVGS.start_gold,
+  crown: UPGRADE_ICON_SVGS.start_gold,
+});
+
+const BLESSING_ACCENTS = Object.freeze({
+  chain_lightning: FROST_CYAN,
+  fire_arrows: METEOR_ORANGE,
+  gold_magnet: GOLD,
+  warhorse: LIME,
+  mega_boulders: CRIMSON,
+  champion_knights: ROYAL_BLUE,
+  frost_whirlwind: FROST_CYAN,
+  royal_rush: GOLD,
 });
 
 const MODE_HINTS = Object.freeze({
-  campaign: '[ 5 ВОЛН ОСАДЫ · ЗАЩИТИ РАТУШУ · СНЕСИ БОССА ]',
+  campaign: '[ 7 ВОЛН ОСАДЫ · ДАРЫ КОРОЛЯ · КОНЬ · МЕТЕОРЫ ]',
   endless: '[ БЕСКОНЕЧНАЯ ОСАДА · РЕКОРД ВОЛН И ЗОЛОТА ]',
   adbot: '[ РЕЖИМ ТОГО САМОГО БОТА ИЗ РЕКЛАМЫ ]',
 });
@@ -53,11 +99,17 @@ const BUILDING_LABELS = Object.freeze({
   catapult: 'КАТАПУЛЬТА',
   barracks: 'КАЗАРМА',
   keep_upgrade: 'РАТУША',
+  gold_mine: 'ЗОЛОТАЯ ШАХТА',
+  oil_trap: 'ОГНЕННАЯ ЛОВУШКА',
+  frost_tower: 'ЛЕДЯНАЯ БАШНЯ',
   pad_left_stairs: 'БАШНЯ ЛУЧНИКОВ',
   pad_barricade: 'БАРРИКАДА',
   pad_catapult: 'КАТАПУЛЬТА',
   pad_barracks: 'КАЗАРМА',
   pad_keep: 'РАТУША',
+  pad_gold_mine: 'ЗОЛОТАЯ ШАХТА',
+  pad_oil_trap: 'ОГНЕННАЯ ЛОВУШКА',
+  pad_frost_tower: 'ЛЕДЯНАЯ БАШНЯ',
   tower_right_stairs: 'БАШНЯ ЛУЧНИКОВ',
   tower_outpost: 'ПЕРЕДОВАЯ БАШНЯ',
 });
@@ -151,6 +203,8 @@ export function createHud({ state, events, telegram, upgrades, callbacks = {} } 
     screenPause: byId('screen-pause'),
     screenResult: byId('screen-result'),
     modalUpgrades: byId('modal-upgrades'),
+    modalBlessings: byId('modal-blessings'),
+    blessingsGrid: byId('blessings-grid'),
 
     // Top HUD
     btnHubBack: byId('btn-hub-back'),
@@ -162,9 +216,11 @@ export function createHud({ state, events, telegram, upgrades, callbacks = {} } 
     btnMute: byId('btn-mute'),
     btnPause: byId('btn-pause'),
     hudModeTag: byId('hud-mode-tag'),
+    hudMountBadge: byId('hud-mount-badge'),
     hudKingStatus: byId('hud-king-status'),
     hudCoinPill: byId('hud-coin-pill'),
     hudCoins: byId('hud-coins'),
+    hudCombo: byId('hud-combo'),
 
     // Boss & Banner
     hudBossBar: byId('hud-boss-bar'),
@@ -183,6 +239,9 @@ export function createHud({ state, events, telegram, upgrades, callbacks = {} } 
     btnRally: byId('btn-rally'),
     rallyCdFill: byId('rally-cd-fill'),
     rallyCdText: byId('rally-cd-text'),
+    btnMeteor: byId('btn-meteor'),
+    meteorFeverFill: byId('meteor-fever-fill'),
+    meteorPctText: byId('meteor-pct-text'),
 
     // Menu & Upgrades
     btnMenuHubBack: byId('btn-menu-hub-back'),
@@ -234,13 +293,19 @@ export function createHud({ state, events, telegram, upgrades, callbacks = {} } 
   let lastMuted = null;
   let lastFromHub = null;
 
-  // Whirlwind & Rally cached state
+  // Whirlwind, Rally, Meteor, Combo & Mount cached state
   let lastWhirlwindReady = null;
   let lastWhirlwindPct = -1;
   let lastWhirlwindText = '';
   let lastRallyState = '';
   let lastRallyPct = -1;
   let lastRallyText = '';
+  let lastMeteorState = '';
+  let lastMeteorPct = -1;
+  let lastCombo = -1;
+  let lastComboVisible = false;
+  let comboPopTimer = 0;
+  let lastMounted = null;
   let upgradesStore = upgrades || null;
 
   // Boss HUD cached state
@@ -500,6 +565,62 @@ export function createHud({ state, events, telegram, upgrades, callbacks = {} } 
     }
   }
 
+  // ---- King's Blessings Modal («ДАР КОРОЛЯ») ----
+  function showBlessings(choicesInput) {
+    const choices = Array.isArray(choicesInput)
+      ? choicesInput
+      : (Array.isArray(state?.blessingChoices) ? state.blessingChoices : []);
+
+    const gridEl = dom.blessingsGrid;
+    if (gridEl) {
+      gridEl.innerHTML = '';
+      for (let i = 0; i < choices.length && i < 3; i += 1) {
+        const ch = choices[i];
+        if (!ch || typeof ch.id !== 'string') continue;
+
+        const btn = createEl('button', 'blessing-card');
+        if (!btn) continue;
+        btn.type = 'button';
+        if (typeof btn.setAttribute === 'function') {
+          btn.setAttribute('data-blessing-id', ch.id);
+          btn.setAttribute('data-blessing', ch.id);
+        }
+
+        const iconEl = createEl('div', 'blessing-card__icon');
+        if (iconEl) {
+          iconEl.innerHTML =
+            BLESSING_ICON_SVGS[ch.id] ||
+            BLESSING_ICON_SVGS[ch.iconKey] ||
+            BLESSING_ICON_SVGS.royal_rush;
+          btn.appendChild(iconEl);
+        }
+
+        const bodyEl = createEl('div', 'blessing-card__body');
+        if (bodyEl) {
+          const tagText = (typeof ch.tag === 'string' && ch.tag.trim())
+            ? ch.tag.trim()
+            : (ch.level > 0 ? `УР.${ch.level + 1}` : 'ДАР КОРОЛЯ');
+          bodyEl.appendChild(createEl('span', 'blessing-card__tag', tagText));
+          bodyEl.appendChild(createEl('span', 'blessing-card__title', ch.ruName || ch.title || ch.name || ch.id));
+          bodyEl.appendChild(createEl('p', 'blessing-card__desc', ch.desc || ch.description || ''));
+          btn.appendChild(bodyEl);
+        }
+
+        gridEl.appendChild(btn);
+      }
+    }
+
+    setJoystick(null);
+    toggleHidden(dom.screenPause, true);
+    toggleHidden(dom.screenResult, true);
+    toggleHidden(dom.modalUpgrades, true);
+    toggleHidden(dom.modalBlessings, false);
+  }
+
+  function hideBlessings() {
+    toggleHidden(dom.modalBlessings, true);
+  }
+
   // ---- Screen Switching ----
   function showScreen(name) {
     const key = String(name || 'menu').toLowerCase();
@@ -511,6 +632,7 @@ export function createHud({ state, events, telegram, upgrades, callbacks = {} } 
         updateMenuStats();
         toggleHidden(dom.hud, true);
         toggleHidden(dom.modalUpgrades, true);
+        toggleHidden(dom.modalBlessings, true);
         toggleHidden(dom.screenPause, true);
         toggleHidden(dom.screenResult, true);
         toggleHidden(dom.screenMenu, false);
@@ -519,9 +641,14 @@ export function createHud({ state, events, telegram, upgrades, callbacks = {} } 
       case 'upgrades':
       case 'shop':
         renderUpgrades();
+        toggleHidden(dom.modalBlessings, true);
         toggleHidden(dom.screenPause, true);
         toggleHidden(dom.screenResult, true);
         toggleHidden(dom.modalUpgrades, false);
+        break;
+
+      case 'blessings':
+        showBlessings(state?.blessingChoices);
         break;
 
       case 'hud':
@@ -529,6 +656,7 @@ export function createHud({ state, events, telegram, upgrades, callbacks = {} } 
       case 'game':
         toggleHidden(dom.screenMenu, true);
         toggleHidden(dom.modalUpgrades, true);
+        toggleHidden(dom.modalBlessings, true);
         toggleHidden(dom.screenPause, true);
         toggleHidden(dom.screenResult, true);
         toggleHidden(dom.hud, false);
@@ -541,6 +669,7 @@ export function createHud({ state, events, telegram, upgrades, callbacks = {} } 
         setJoystick(null);
         toggleHidden(dom.screenMenu, true);
         toggleHidden(dom.modalUpgrades, true);
+        toggleHidden(dom.modalBlessings, true);
         toggleHidden(dom.screenResult, true);
         toggleHidden(dom.hud, false);
         toggleHidden(dom.screenPause, false);
@@ -553,6 +682,7 @@ export function createHud({ state, events, telegram, upgrades, callbacks = {} } 
         toggleHidden(dom.hud, true);
         toggleHidden(dom.screenMenu, true);
         toggleHidden(dom.modalUpgrades, true);
+        toggleHidden(dom.modalBlessings, true);
         toggleHidden(dom.screenPause, true);
         if (dom.screenResult && dom.screenResult.classList && (key === 'victory' || key === 'gameover')) {
           const isLose = key === 'gameover';
@@ -567,6 +697,7 @@ export function createHud({ state, events, telegram, upgrades, callbacks = {} } 
         toggleHidden(dom.hud, true);
         toggleHidden(dom.screenMenu, true);
         toggleHidden(dom.modalUpgrades, true);
+        toggleHidden(dom.modalBlessings, true);
         toggleHidden(dom.screenPause, true);
         toggleHidden(dom.screenResult, true);
         break;
@@ -791,7 +922,7 @@ export function createHud({ state, events, telegram, upgrades, callbacks = {} } 
   // ---- Dirty-Checked Per-Frame Sync Helpers ----
   function syncWaveAndKeep(force = false) {
     const wave = Math.max(1, Math.floor(Number(state?.wave) || 1));
-    const maxWaves = Math.max(1, Math.floor(Number(state?.maxWaves) || 5));
+    const maxWaves = Math.max(1, Math.floor(Number(state?.maxWaves) || DEFAULT_MAX_WAVES));
     const mode = state?.mode || 'campaign';
     const isEndless = mode === 'endless';
     const isAdBot = Boolean(state?.adBotMode || mode === 'adbot');
@@ -940,6 +1071,82 @@ export function createHud({ state, events, telegram, upgrades, callbacks = {} } 
     }
   }
 
+  function syncMeteor(force = false) {
+    if (!dom.btnMeteor) return;
+    const fever = clamp(Number(state?.fever) || 0, 0, 100);
+    const pct = Math.round(fever);
+    const isActive = Boolean(state?.meteorActive);
+    const isReady = !isActive && pct >= 100;
+    const modeKey = isActive ? 'active' : isReady ? 'ready' : 'charging';
+
+    if (force || modeKey !== lastMeteorState) {
+      lastMeteorState = modeKey;
+      if (dom.btnMeteor.classList) {
+        dom.btnMeteor.classList.toggle('is-ready', isReady);
+        dom.btnMeteor.classList.toggle('is-active', isActive);
+        dom.btnMeteor.classList.toggle('is-charging', modeKey === 'charging');
+      }
+      toggleHidden(dom.meteorPctText, modeKey !== 'charging');
+    }
+
+    if (force || pct !== lastMeteorPct) {
+      lastMeteorPct = pct;
+      if (dom.meteorFeverFill && dom.meteorFeverFill.style) {
+        dom.meteorFeverFill.style.height = `${pct}%`;
+      }
+      if (dom.meteorPctText) {
+        dom.meteorPctText.textContent = `${pct}%`;
+      }
+    }
+  }
+
+  function syncComboAndMount(force = false) {
+    const isMounted = Boolean(state?.mounted);
+    if (force || isMounted !== lastMounted) {
+      lastMounted = isMounted;
+      toggleHidden(dom.hudMountBadge, !isMounted);
+    }
+
+    const combo = Math.max(0, Math.floor(Number(state?.combo) || 0));
+    const timer = state?.comboTimer;
+    const expired = Number.isFinite(timer) && timer <= 0 && state?.phase === 'playing';
+    const shouldShow = state?.phase === 'playing' && combo >= 3 && !expired;
+
+    if (!shouldShow) {
+      if (lastComboVisible || force) {
+        lastComboVisible = false;
+        lastCombo = combo;
+        comboPopTimer = 0;
+        if (dom.hudCombo && dom.hudCombo.classList) {
+          dom.hudCombo.classList.remove('pop', 'combo-pop', 'is-hot', 'is-blazing', 'is-mega');
+        }
+        toggleHidden(dom.hudCombo, true);
+      }
+      return;
+    }
+
+    if (!force && lastComboVisible && combo === lastCombo) return;
+    const grew = combo > lastCombo;
+    lastComboVisible = true;
+    lastCombo = combo;
+
+    if (dom.hudCombo) {
+      dom.hudCombo.textContent = combo >= 30 ? `×${combo} ОГОНЬ!` : `×${combo}!`;
+      if (dom.hudCombo.classList) {
+        dom.hudCombo.classList.toggle('is-hot', combo >= 15 && combo < 30);
+        dom.hudCombo.classList.toggle('is-blazing', combo >= 30);
+        dom.hudCombo.classList.toggle('is-mega', combo >= 30);
+      }
+      toggleHidden(dom.hudCombo, false);
+      if (grew && comboPopTimer <= 0.14 && dom.hudCombo.classList) {
+        comboPopTimer = 0.24;
+        dom.hudCombo.classList.remove('pop', 'combo-pop');
+        try { void dom.hudCombo.offsetWidth; } catch { /* headless */ }
+        dom.hudCombo.classList.add('combo-pop');
+      }
+    }
+  }
+
   function syncBossBar(dt) {
     const active = Boolean(state?.bossActive);
 
@@ -995,7 +1202,19 @@ export function createHud({ state, events, telegram, upgrades, callbacks = {} } 
     syncCoins(false);
     syncWhirlwind(false);
     syncRally(false);
+    syncMeteor(false);
+    syncComboAndMount(false);
     syncBossBar(stepDt);
+
+    if (comboPopTimer > 0 && stepDt > 0) {
+      comboPopTimer -= stepDt;
+      if (comboPopTimer <= 0) {
+        comboPopTimer = 0;
+        if (dom.hudCombo && dom.hudCombo.classList) {
+          dom.hudCombo.classList.remove('pop', 'combo-pop');
+        }
+      }
+    }
 
     if (joystickState !== undefined) {
       setJoystick(joystickState);
@@ -1152,7 +1371,14 @@ export function createHud({ state, events, telegram, upgrades, callbacks = {} } 
     lastRallyState = '';
     lastRallyPct = -1;
     lastRallyText = '';
+    lastMeteorState = '';
+    lastMeteorPct = -1;
+    lastCombo = -1;
+    lastComboVisible = false;
+    comboPopTimer = 0;
+    lastMounted = null;
 
+    hideBlessings();
     hideBannerImmediate();
     hideBossBarImmediate(true);
     setJoystick(null);
@@ -1164,6 +1390,8 @@ export function createHud({ state, events, telegram, upgrades, callbacks = {} } 
     syncCoins(true);
     syncWhirlwind(true);
     syncRally(true);
+    syncMeteor(true);
+    syncComboAndMount(true);
   }
 
   // ---- Interactive DOM Bindings ----
@@ -1275,6 +1503,51 @@ export function createHud({ state, events, telegram, upgrades, callbacks = {} } 
     });
   }
 
+  // Meteor Fever («МЕТЕОРЫ!») 3rd skill button
+  if (dom.btnMeteor && typeof dom.btnMeteor.addEventListener === 'function') {
+    let lastMeteorTapMs = -Infinity;
+    const fireMeteor = (e) => {
+      if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      const now = Date.now();
+      if (now - lastMeteorTapMs < 180) return;
+      lastMeteorTapMs = now;
+      if (typeof callbacks?.onMeteor === 'function') {
+        callbacks.onMeteor();
+      } else {
+        events?.emit?.('input:meteor');
+      }
+    };
+    dom.btnMeteor.addEventListener('pointerdown', fireMeteor);
+    dom.btnMeteor.addEventListener('click', fireMeteor);
+    cleanups.push(() => {
+      dom.btnMeteor.removeEventListener('pointerdown', fireMeteor);
+      dom.btnMeteor.removeEventListener('click', fireMeteor);
+    });
+  }
+
+  // King's Blessings («ДАР КОРОЛЯ») delegated card click
+  if (dom.blessingsGrid && typeof dom.blessingsGrid.addEventListener === 'function') {
+    const onBlessingClick = (e) => {
+      const target = e?.target;
+      const card = target && typeof target.closest === 'function'
+        ? target.closest('.blessing-card[data-blessing-id]')
+        : null;
+      if (!card) return;
+      const id = card.getAttribute('data-blessing-id');
+      if (!id) return;
+      try { telegram?.haptic?.('success'); } catch { /* ignore */ }
+      hideBlessings();
+      if (typeof callbacks?.onPickBlessing === 'function') {
+        callbacks.onPickBlessing(id);
+      } else {
+        events?.emit?.('blessing:pick', { id });
+      }
+    };
+    dom.blessingsGrid.addEventListener('click', onBlessingClick);
+    cleanups.push(() => dom.blessingsGrid.removeEventListener('click', onBlessingClick));
+  }
+
   // Upgrades modal trigger, close & delegated buy click
   bindClick(dom.btnUpgrades, () => {
     if (typeof callbacks?.onOpenUpgrades === 'function') {
@@ -1347,7 +1620,7 @@ export function createHud({ state, events, telegram, upgrades, callbacks = {} } 
 
   bindEvent('wave:start', (payload) => {
     const wave = Math.max(1, Math.floor(Number(payload?.wave ?? state?.wave) || 1));
-    const maxWaves = Math.max(1, Math.floor(Number(state?.maxWaves) || 5));
+    const maxWaves = Math.max(1, Math.floor(Number(state?.maxWaves) || DEFAULT_MAX_WAVES));
     const isFinal = state?.mode !== 'endless' && wave === maxWaves;
     const text = isFinal ? `ФИНАЛЬНАЯ ВОЛНА ${wave}!` : `ВОЛНА ${wave}!`;
     announce(text, isFinal ? GOLD : LIME, 1.85);
@@ -1418,6 +1691,35 @@ export function createHud({ state, events, telegram, upgrades, callbacks = {} } 
     announce('ЗА ТРОН! +45% ТЕМП БАШЕН!', GOLD, 1.8);
   });
 
+  bindEvent('fever:ready', () => {
+    syncMeteor(true);
+    announce('МЕТЕОРЫ ГОТОВЫ!', METEOR_ORANGE, 1.7);
+  });
+
+  bindEvent('skill:meteor', () => {
+    syncMeteor(true);
+    announce('МЕТЕОРНЫЙ ДОЖДЬ!', METEOR_ORANGE, 1.9);
+  });
+
+  bindEvent('king:mount', () => {
+    syncComboAndMount(true);
+    announce('КОРОЛЬ НА КОНЕ!', GOLD, 1.85);
+  });
+
+  bindEvent('blessing:offer', (payload) => {
+    const list = Array.isArray(payload) ? payload : payload?.choices;
+    showBlessings(list);
+  });
+
+  bindEvent('blessing:pick', (payload) => {
+    hideBlessings();
+    const label = payload?.ruName || payload?.title || payload?.name;
+    if (typeof label === 'string' && label.trim()) {
+      announce(`ДАР: ${label.trim().toUpperCase()}!`, LIME, 1.6);
+    }
+    syncComboAndMount(false);
+  });
+
   bindEvent('meta:updated', () => {
     updateMenuStats();
     if (dom.modalUpgrades && dom.modalUpgrades.classList && !dom.modalUpgrades.classList.contains('hidden')) {
@@ -1463,6 +1765,8 @@ export function createHud({ state, events, telegram, upgrades, callbacks = {} } 
     update,
     announce,
     showResult,
+    showBlessings,
+    hideBlessings,
     renderUpgrades,
     setUpgradesStore: (store) => { upgradesStore = store; updateUpgradesBadge(); },
     setJoystick,

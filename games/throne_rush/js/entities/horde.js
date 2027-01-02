@@ -1,6 +1,8 @@
-// Война за трон (Throne Rush) — Crimson Sea Horde (InstancedMesh, 1 DC, <=56 tris/unit)
-// + Sculpted Giant Red Boss with Blazing White-Crimson Cleaver (<=520 tris)
-// Mobile-first 60 FPS: O(N) zero-GC spatial hash grid, 360 mobile / 480 desktop capacity.
+// Война за трон (Throne Rush v2) — Blazing Crimson Sea Horde (InstancedMesh, 1 DC, 63 tris/unit <= 64)
+// + 4th Class: Goblin Bomber w/ Overhead Pulsing Powder Kegs (<=24 max, 16 tris/keg) & Chain Blast
+// + Zero-GC Elemental Statuses (applySlow icy cyan #5BE8FF, applyBurn fiery orange DoT)
+// + 4-Tier Sculpted Bosses via boss_visuals.js (Wave 7 Colossal Emperor summons 4 Bombers every 7s!)
+// Mobile-first 60 FPS: O(N) zero-GC spatial hash grid, 360 mobile / 480 desktop capacity, 0 mobile shadows.
 
 import * as THREE from '../../vendor/three.module.min.js';
 import { BOSS_TYPES, COLORS, ENEMY_TYPES, MAP, PADS_BY_ID, WAVES } from '../config.js';
@@ -8,6 +10,7 @@ import { animateBossRig, buildBossRig, disposeBossRig } from './boss_visuals.js'
 
 const MOBILE_MAX_UNITS = 360;
 const DESKTOP_MAX_UNITS = 480;
+const MAX_BOMBER_KEGS = 24;
 
 // Spatial hash grid covering the full arena (x: [-20, 20], z: [-16, 30], cellSize = 1.8)
 const GRID_MIN_X = -20.0;
@@ -20,15 +23,37 @@ const GRID_CELLS = GRID_COLS * GRID_ROWS;
 
 const DEATH_POP_DURATION = 0.18;
 const BOSS_DEATH_DURATION = 0.55;
+const EMPEROR_SUMMON_INTERVAL = 7.0;
+const EMPEROR_SUMMON_COUNT = 4;
 
-const TYPE_TO_CODE = { raider: 0, sprinter: 1, brute: 2 };
-const CODE_TO_TYPE = ['raider', 'sprinter', 'brute'];
+const FALLBACK_BOMBER_DEF = {
+  id: 'bomber',
+  name: 'Goblin Bomber',
+  ruName: 'Гоблин-Подрывник',
+  hp: 36,
+  speed: 4.15,
+  radius: 0.46,
+  scale: 1.05,
+  color: 0xff8c1a,
+  accentColor: 0xffd23f,
+  damage: 85,
+  attackRate: 1.0,
+  coinDrop: 2,
+  coinChance: 1.0,
+  score: 28,
+  blastRadius: 4.2,
+  blastDamage: 120,
+};
 
-// Linear RGB tint multipliers per class (baked vertex colors hold rich #D81919 + dark steel details)
+const TYPE_TO_CODE = { raider: 0, sprinter: 1, brute: 2, bomber: 3 };
+const CODE_TO_TYPE = ['raider', 'sprinter', 'brute', 'bomber'];
+
+// Linear RGB tint multipliers per class (baked vertex colors are fiery scarlet #E61E1E / #FF2E24 + thin steel rim)
 const CLASS_TINT = [
-  [1.06, 0.94, 0.94], // 0: raider (vivid crimson)
-  [1.26, 1.12, 0.72], // 1: sprinter (fiery scarlet-orange)
-  [0.66, 0.54, 0.60], // 2: brute (deep armored maroon)
+  [1.08, 1.02, 0.98], // 0: raider — blazing fiery scarlet sea!
+  [1.24, 1.18, 0.74], // 1: sprinter — hot scarlet-orange runner
+  [0.84, 0.68, 0.72], // 2: brute — rich deep royal crimson armored giant (never dark muddy black!)
+  [1.34, 1.50, 0.52], // 3: bomber — unmistakable bright orange-gold goblin demolitionist!
 ];
 
 function detectMobilePerf() {
@@ -114,26 +139,41 @@ function mergeColoredGeometries(parts) {
 }
 
 /**
- * Single-draw-call Crimson Sea Raider unit geometry: EXACTLY 55 triangles (<= 56 tris!).
- * Vivid crimson tunic/cloak (#D81919), dark pauldrons, head + pointed iron helm,
- * left mini iron buckler shield, right glinting steel battle-axe blade.
+ * Single-draw-call Fiery Scarlet Raider unit geometry: EXACTLY 63 triangles (<= 64 tris!).
+ * Top hood/helmet/shoulders painted vivid scarlet #FF2E24 / #E61E1E (so 360-480 units read as
+ * a blazing crimson sea from the 45-deg overhead isometric camera!) with thin steel helmet rim,
+ * bright pale eyes, crimson buckler shield, and glinting steel war-axe blade.
  */
 function buildHordeUnitGeometry() {
   return mergeColoredGeometries([
-    // Tapered vivid crimson cloak/tunic body (10 tris)
-    { geom: new THREE.CylinderGeometry(0.18, 0.30, 0.68, 5, 1, true), color: 0xd81919, ty: 0.34 },
-    // Dark armored shoulder pauldrons / mantle (12 tris)
-    { geom: new THREE.BoxGeometry(0.56, 0.14, 0.28), color: 0x3b1218, ty: 0.63 },
-    // Head (8 tris)
-    { geom: new THREE.OctahedronGeometry(0.17, 0), color: 0xc92626, ty: 0.85 },
-    // Pointed dark iron raider helmet cap (5 tris)
-    { geom: new THREE.ConeGeometry(0.21, 0.22, 5, 1, true), color: 0x25161b, ty: 0.96 },
-    // Mini dark iron buckler shield on left flank (12 tris)
-    { geom: new THREE.BoxGeometry(0.08, 0.36, 0.30), color: 0x3a2d33, tx: -0.32, ty: 0.48, tz: 0.10 },
-    // Glinting steel war-axe / cleaver blade on right flank (8 tris)
+    // Tapered fiery scarlet cloak/tunic body (10 tris)
+    { geom: new THREE.CylinderGeometry(0.20, 0.31, 0.68, 5, 1, true), color: 0xe61e1e, ty: 0.34 },
+    // Bright crimson armored shoulder mantle — vivid from top-down camera! (12 tris)
+    { geom: new THREE.BoxGeometry(0.58, 0.15, 0.30), color: 0xff2e24, ty: 0.65 },
+    // Vivid scarlet hooded war-helmet dome (8 tris)
+    { geom: new THREE.OctahedronGeometry(0.21, 0), color: 0xff2e24, sx: 1.08, sy: 1.08, sz: 1.08, ty: 0.89 },
+    // Pointed fiery-crimson hood crest peak (5 tris)
+    { geom: new THREE.ConeGeometry(0.21, 0.23, 5, 1, true), color: 0xe61e1e, ty: 1.03 },
+    // Thin brushed-steel helmet brow rim band (10 tris)
+    { geom: new THREE.CylinderGeometry(0.208, 0.214, 0.042, 5, 1, true), color: 0xd6dfec, ty: 0.83 },
+    // Bright pale-gold glowing eyes (2+2 = 4 tris)
+    { geom: new THREE.PlaneGeometry(0.075, 0.05), color: 0xfff6cc, tx: -0.068, ty: 0.81, tz: 0.195 },
+    { geom: new THREE.PlaneGeometry(0.075, 0.05), color: 0xfff6cc, tx: 0.068, ty: 0.81, tz: 0.195 },
+    // Left crimson-faced diamond buckler shield (8 tris)
     {
-      geom: new THREE.ConeGeometry(0.11, 0.46, 4),
-      color: 0xcbd2dc,
+      geom: new THREE.OctahedronGeometry(0.20, 0),
+      color: 0xc81c22,
+      sx: 0.24,
+      sy: 0.96,
+      sz: 0.82,
+      tx: -0.32,
+      ty: 0.48,
+      tz: 0.10,
+    },
+    // Right glinting brushed-steel war-axe blade (6 tris)
+    {
+      geom: new THREE.ConeGeometry(0.11, 0.46, 3),
+      color: 0xdce4f0,
       sx: 0.38,
       sy: 1.0,
       sz: 1.15,
@@ -142,6 +182,19 @@ function buildHordeUnitGeometry() {
       ty: 0.56,
       tz: 0.16,
     },
+  ]);
+}
+
+/**
+ * Overhead pulsing powder keg geometry for Goblin Bombers: EXACTLY 16 triangles!
+ * Red gunpowder barrel (12 tris) + bright yellow-gold burning fuse cone (4 tris).
+ */
+function buildBomberKegGeometry() {
+  return mergeColoredGeometries([
+    // 6-sided open-ended red gunpowder barrel (12 tris)
+    { geom: new THREE.CylinderGeometry(0.23, 0.21, 0.44, 6, 1, true), color: 0xd92618, ty: 0.0 },
+    // Glowing golden-yellow fuse flame cap on top (4 tris)
+    { geom: new THREE.ConeGeometry(0.15, 0.18, 4, 1, true), color: 0xffe84d, ty: 0.29 },
   ]);
 }
 
@@ -206,11 +259,13 @@ export function createHorde({ scene, state, events, map } = {}) {
   const group = new THREE.Group();
   group.name = 'throne-rush-horde';
 
-  // 1) Single-draw-call Crimson Sea InstancedMesh (55 tris/unit, MeshLambertMaterial, 0 shadows on mobile)
+  // 1) Single-draw-call Fiery Crimson Sea InstancedMesh (63 tris/unit <= 64, MeshLambertMaterial, 0 mobile shadows)
   const unitGeom = buildHordeUnitGeometry();
   const unitMat = new THREE.MeshLambertMaterial({
     color: 0xffffff,
     vertexColors: true,
+    emissive: new THREE.Color(0x3a0505),
+    emissiveIntensity: 0.22,
   });
   const hordeMesh = new THREE.InstancedMesh(unitGeom, unitMat, MAX_UNITS);
   hordeMesh.name = 'Horde_CrimsonSea';
@@ -233,7 +288,31 @@ export function createHorde({ scene, state, events, map } = {}) {
   hordeMesh.count = 0;
   group.add(hordeMesh);
 
-  // 2) 4-Tier Sculpted Boss Rig Cache (lazy-built via boss_visuals.js; strictly 1 visible at a time)
+  // 2) Tiny dedicated InstancedMesh for Goblin Bomber overhead pulsing powder kegs (max 24, 16 tris/keg, 0 DC when empty)
+  const kegGeom = buildBomberKegGeometry();
+  const kegMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+  });
+  const bomberKegMesh = new THREE.InstancedMesh(kegGeom, kegMat, MAX_BOMBER_KEGS);
+  bomberKegMesh.name = 'Horde_BomberKegs';
+  bomberKegMesh.frustumCulled = false;
+  bomberKegMesh.castShadow = false;
+  bomberKegMesh.receiveShadow = false;
+  bomberKegMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  for (let i = 0; i < MAX_BOMBER_KEGS; i++) {
+    bomberKegMesh.setMatrixAt(i, zeroMat);
+    bomberKegMesh.setColorAt(i, whiteCol);
+  }
+  bomberKegMesh.instanceMatrix.needsUpdate = true;
+  if (bomberKegMesh.instanceColor) {
+    bomberKegMesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    bomberKegMesh.instanceColor.needsUpdate = true;
+  }
+  bomberKegMesh.count = 0;
+  group.add(bomberKegMesh);
+
+  // 3) 4-Tier Sculpted Boss Rig Cache (lazy-built via boss_visuals.js; strictly 1 visible at a time)
   const bossRigCache = new Map();
   let activeBossRig = null;
 
@@ -294,6 +373,13 @@ export function createHorde({ scene, state, events, map } = {}) {
   const uYaw = new Float32Array(MAX_UNITS);
   const uLaneOff = new Float32Array(MAX_UNITS);
 
+  // Zero-GC Elemental Status SoA arrays (Frost slow & Fire burn)
+  const uSlowTimer = new Float32Array(MAX_UNITS);
+  const uSlowFactor = new Float32Array(MAX_UNITS);
+  const uBurnTimer = new Float32Array(MAX_UNITS);
+  const uBurnDps = new Float32Array(MAX_UNITS);
+  uSlowFactor.fill(1.0);
+
   // O(N) zero-GC Spatial Hash Grid
   const cellHead = new Int16Array(GRID_CELLS);
   const cellCount = new Uint8Array(GRID_CELLS);
@@ -303,12 +389,18 @@ export function createHorde({ scene, state, events, map } = {}) {
 
   const hordeMatArr = hordeMesh.instanceMatrix.array;
   const hordeColArr = hordeMesh.instanceColor.array;
+  const kegMatArr = bomberKegMesh.instanceMatrix.array;
+  const kegColArr = bomberKegMesh.instanceColor.array;
+
+  // Iterative queue for chain-detonating Goblin Bombers (prevents unbounded recursion)
+  const bomberBlastQueue = [];
+  let processingBomberQueue = false;
 
   let activeUnits = 0;
   let spawnCursor = 0;
   let elapsed = 0;
 
-  // Boss runtime state
+  // Boss runtime state (supports all 4 tiers + elemental statuses + Wave 7 Emperor Bomber summons!)
   const boss = {
     alive: false,
     dying: false,
@@ -336,6 +428,15 @@ export function createHorde({ scene, state, events, map } = {}) {
     swingHitApplied: false,
     swingTargetKind: null,
     hitFlash: 0,
+    hitFlashCd: 0,
+    slowTimer: 0,
+    slowFactor: 1.0,
+    burnTimer: 0,
+    burnDps: 0,
+    summonsBombers: false,
+    summonInterval: EMPEROR_SUMMON_INTERVAL,
+    summonCount: EMPEROR_SUMMON_COUNT,
+    summonTimer: 4.0,
     animPhase: 0,
     dieAge: 0,
     coinDrop: 28,
@@ -372,6 +473,46 @@ export function createHorde({ scene, state, events, map } = {}) {
   const outpostRadius = 2.45;
   const rightTower = PADS_BY_ID.tower_right_stairs || { x: 6.2, z: 0.2 };
   const leftTower = PADS_BY_ID.pad_left_stairs || { x: -6.2, z: 0.2 };
+  const frostTowerPad = PADS_BY_ID.pad_frost_tower || { x: 10.2, z: -0.4 };
+  const goldMinePad = PADS_BY_ID.pad_gold_mine || { x: 4.2, z: -9.8 };
+  const plateauObstacles = [rightTower, leftTower, frostTowerPad, goldMinePad];
+
+  function getEnemyDef(type) {
+    if (type === 'bomber') {
+      return ENEMY_TYPES.bomber ? { ...FALLBACK_BOMBER_DEF, ...ENEMY_TYPES.bomber } : FALLBACK_BOMBER_DEF;
+    }
+    return Object.prototype.hasOwnProperty.call(ENEMY_TYPES, type) ? ENEMY_TYPES[type] : ENEMY_TYPES.raider;
+  }
+
+  function getBlastRadiusMult() {
+    const direct = state?.blastRadiusMult ?? state?.blessingMods?.blastRadiusMult;
+    if (Number.isFinite(direct) && direct > 0.2) return direct;
+    if (Array.isArray(state?.activeBlessings) && state.activeBlessings.length > 0) {
+      let stacks = 0;
+      for (let i = 0; i < state.activeBlessings.length; i++) {
+        const entry = state.activeBlessings[i];
+        const id = typeof entry === 'string' ? entry : entry?.id;
+        if (id === 'mega_boulders') stacks++;
+      }
+      if (stacks > 0) return 1 + stacks * 0.45;
+    }
+    return 1.0;
+  }
+
+  function getGoldBonusMult() {
+    const direct = state?.goldBonus ?? state?.blessingMods?.goldBonus;
+    if (Number.isFinite(direct) && direct > 0) return 1 + direct;
+    if (Array.isArray(state?.activeBlessings) && state.activeBlessings.length > 0) {
+      let stacks = 0;
+      for (let i = 0; i < state.activeBlessings.length; i++) {
+        const entry = state.activeBlessings[i];
+        const id = typeof entry === 'string' ? entry : entry?.id;
+        if (id === 'gold_magnet') stacks++;
+      }
+      if (stacks > 0) return 1 + stacks * 0.25;
+    }
+    return 1.0;
+  }
 
   function getGroundY(x, z) {
     if (map && typeof map.getGroundY === 'function') {
@@ -417,7 +558,7 @@ export function createHorde({ scene, state, events, map } = {}) {
         return idx;
       }
     }
-    // If all slots occupied only because of dying pops, reclaim a dying slot immediately
+    // If saturated only due to brief 0.18s death pops, reclaim a dying slot immediately
     for (let n = 0; n < MAX_UNITS; n++) {
       const idx = (spawnCursor + n) % MAX_UNITS;
       if (!uAlive[idx]) {
@@ -432,8 +573,8 @@ export function createHorde({ scene, state, events, map } = {}) {
     const idx = acquireSlot();
     if (idx < 0) return false;
 
-    const validType = Object.prototype.hasOwnProperty.call(ENEMY_TYPES, type) ? type : 'raider';
-    const def = ENEMY_TYPES[validType];
+    const validType = Object.prototype.hasOwnProperty.call(TYPE_TO_CODE, type) ? type : 'raider';
+    const def = getEnemyDef(validType);
     const scaleMult = Number.isFinite(hpScale) && hpScale > 0 ? hpScale : 1;
 
     const sx = Number.isFinite(x)
@@ -450,8 +591,7 @@ export function createHorde({ scene, state, events, map } = {}) {
     uAlive[idx] = 1;
     uDying[idx] = 0;
     uType[idx] = TYPE_TO_CODE[validType] ?? 0;
-    // ~18% of right-side valley spawns press dynamically around tower_outpost before funneling to stairs
-    uFlank[idx] = clampedZ > 11.0 && clampedX > 2.0 && Math.random() < 0.28 ? 1 : 0;
+    uFlank[idx] = validType !== 'bomber' && clampedZ > 11.0 && clampedX > 2.0 && Math.random() < 0.26 ? 1 : 0;
     uX[idx] = clampedX;
     uZ[idx] = clampedZ;
     uY[idx] = getGroundY(clampedX, clampedZ);
@@ -465,7 +605,7 @@ export function createHorde({ scene, state, events, map } = {}) {
     uRadius[idx] = def.radius;
     uScale[idx] = def.scale * (0.95 + Math.random() * 0.10);
     uDamage[idx] = def.damage;
-    uAttackRate[idx] = def.attackRate;
+    uAttackRate[idx] = def.attackRate || 1.1;
     uAttackCd[idx] = Math.random() * 0.25;
     uCoinDrop[idx] = def.coinDrop || 1;
     uCoinChance[idx] = def.coinChance ?? 0.85;
@@ -475,9 +615,12 @@ export function createHorde({ scene, state, events, map } = {}) {
     uDieAge[idx] = 0;
     uYaw[idx] = Math.PI;
     uLaneOff[idx] = (Math.random() - 0.5) * 4.8;
+    uSlowTimer[idx] = 0;
+    uSlowFactor[idx] = 1.0;
+    uBurnTimer[idx] = 0;
+    uBurnDps[idx] = 0;
 
     activeUnits++;
-    // Insert into spatial grid immediately so same-frame target queries find fresh spawns
     const cell = gridRow(clampedZ) * GRID_COLS + gridCol(clampedX);
     unitNext[idx] = cellHead[cell];
     cellHead[cell] = idx;
@@ -496,16 +639,23 @@ export function createHorde({ scene, state, events, map } = {}) {
     if (waveDef && waveDef.bossId && BOSS_TYPES[waveDef.bossId]) {
       return { def: BOSS_TYPES[waveDef.bossId], hpMult: 1, wave: w };
     }
+    // 7-wave campaign mapping: Wave 2 -> Tier 1, Wave 3-4 -> Tier 2, Wave 5-6 -> Tier 3, Wave 7+ -> Tier 4 Emperor
     if (w <= 2) {
       return { def: BOSS_TYPES.crimson_ogre, hpMult: w === 1 ? 0.72 : 1, wave: w };
     }
-    if (w === 3) return { def: BOSS_TYPES.iron_warlord, hpMult: 1, wave: w };
-    if (w === 4) return { def: BOSS_TYPES.blood_titan, hpMult: 1, wave: w };
-    if (w === 5) return { def: BOSS_TYPES.horde_overlord, hpMult: 1, wave: w };
-    const extra = w - 5;
+    if (w <= 4) {
+      return { def: BOSS_TYPES.iron_warlord, hpMult: 1, wave: w };
+    }
+    if (w <= 6) {
+      return { def: BOSS_TYPES.blood_titan, hpMult: 1, wave: w };
+    }
+    if (w === 7) {
+      return { def: BOSS_TYPES.horde_overlord, hpMult: 1, wave: w };
+    }
+    const extra = w - Math.max(5, WAVES.length);
     return {
       def: BOSS_TYPES.horde_overlord,
-      hpMult: 1 + extra * 0.35,
+      hpMult: 1 + Math.max(1, extra) * 0.35,
       wave: w,
       nameSuffix: ` УР.${w}`,
     };
@@ -537,7 +687,7 @@ export function createHorde({ scene, state, events, map } = {}) {
     boss.speed = def.speed;
     boss.radius = def.radius;
     boss.scale = def.scale || rig.defaultScale;
-    boss.damage = Math.round(def.damage * (1 + Math.max(0, wave - 5) * 0.12));
+    boss.damage = Math.round(def.damage * (1 + Math.max(0, wave - 7) * 0.12));
     boss.cleaveRadius = def.cleaveRadius;
     boss.attackInterval = def.attackInterval;
     boss.attackCd = 0.7;
@@ -546,18 +696,35 @@ export function createHorde({ scene, state, events, map } = {}) {
     boss.swingHitApplied = false;
     boss.swingTargetKind = null;
     boss.hitFlash = 0;
+    boss.hitFlashCd = 0;
+    boss.slowTimer = 0;
+    boss.slowFactor = 1.0;
+    boss.burnTimer = 0;
+    boss.burnDps = 0;
+    // Wave 7+ Colossal Horde Emperor summons 4 Goblin Bombers after 4.0s, then every 7.0s!
+    boss.summonsBombers = Boolean(def.summonsBombers || rig.tier >= 4);
+    boss.summonInterval = Number.isFinite(def.summonInterval) && def.summonInterval > 0
+      ? def.summonInterval
+      : EMPEROR_SUMMON_INTERVAL;
+    boss.summonCount = Number.isFinite(def.summonCount) && def.summonCount > 0
+      ? Math.floor(def.summonCount)
+      : EMPEROR_SUMMON_COUNT;
+    boss.summonTimer = 4.0;
     boss.animPhase = 0;
     boss.dieAge = 0;
     boss.coinDrop = def.coinDrop || 30;
     boss.score = def.score || 500;
 
     rig.hitFlash = 0;
+    if (rig.armorMat) rig.armorMat.color.setRGB(1.0, 1.0, 1.0);
     rig.root.visible = true;
     rig.root.position.set(bx, by, bz);
     rig.root.rotation.set(0, boss.yaw, 0);
     rig.root.scale.setScalar(boss.scale);
     if (rig.slashArc) rig.slashArc.visible = false;
     if (rig.telegraphRing) rig.telegraphRing.visible = true;
+    if (rig.telegraphInner) rig.telegraphInner.visible = false;
+    if (rig.impactCracks) rig.impactCracks.visible = true;
     animateBossRig(rig, 0.016, 0, 0, false);
 
     if (state) {
@@ -584,9 +751,13 @@ export function createHorde({ scene, state, events, map } = {}) {
   }
 
   function dropCoinsForUnit(ux, uy, uz, count, chance, combatFx) {
-    if (chance < 1 && Math.random() > chance) return 0;
+    const goldMult = getGoldBonusMult();
+    const effChance = Math.min(1, chance * goldMult);
+    if (effChance < 1 && Math.random() > effChance) return 0;
+    const bonusExtra = goldMult > 1.05 && Math.random() < (goldMult - 1) ? 1 : 0;
+    const totalCount = count + bonusExtra;
     let dropped = 0;
-    for (let c = 0; c < count; c++) {
+    for (let c = 0; c < totalCount; c++) {
       const ox = (Math.random() - 0.5) * 0.7;
       const oz = (Math.random() - 0.5) * 0.7;
       if (combatFx && typeof combatFx.spawnCoin === 'function') {
@@ -599,19 +770,66 @@ export function createHorde({ scene, state, events, map } = {}) {
     return dropped;
   }
 
-  function killUnit(idx, combatFx) {
+  function processBomberQueue(combatFx) {
+    if (processingBomberQueue) return;
+    processingBomberQueue = true;
+    try {
+      const bomberDef = getEnemyDef('bomber');
+      const blastMult = getBlastRadiusMult();
+      while (bomberBlastQueue.length > 0) {
+        const blast = bomberBlastQueue.shift();
+        const bx = blast.x;
+        const by = blast.y;
+        const bz = blast.z;
+        const r = (bomberDef.blastRadius || 4.2) * blastMult;
+        const dmg = bomberDef.blastDamage || 120;
+
+        // Visual fiery chain-explosion ring & particles
+        if (combatFx && typeof combatFx.spawnSlashRing === 'function') {
+          combatFx.spawnSlashRing(bx, by + 0.38, bz, r, 0xff6a1a);
+        }
+        if (combatFx && typeof combatFx.spawnBurst === 'function') {
+          combatFx.spawnBurst(bx, by + 0.55, bz, 0xff7b1c, 14);
+          combatFx.spawnBurst(bx, by + 0.55, bz, 0xffd23f, 8);
+        }
+
+        // Blast neighboring enemies (clears 8-12 surrounding raiders + chains into adjacent bombers!)
+        const hits = damageArea(bx, bz, r, dmg, 9.5, combatFx);
+        // Lightly scorch survivors on blast rim
+        applyBurn(bx, bz, r * 1.05, 16, 2.2);
+
+        events?.emit('bomber:explode', {
+          x: bx,
+          y: by + 0.5,
+          z: bz,
+          radius: r,
+          damage: dmg,
+          hits,
+          fromBarricade: Boolean(blast.fromBarricade),
+        });
+      }
+    } finally {
+      processingBomberQueue = false;
+    }
+  }
+
+  function killUnit(idx, combatFx, opts = {}) {
     if (!uAlive[idx]) return false;
     uAlive[idx] = 0;
     uDying[idx] = 1;
     uDieAge[idx] = 0;
     uHp[idx] = 0;
+    uSlowTimer[idx] = 0;
+    uBurnTimer[idx] = 0;
     activeUnits = Math.max(0, activeUnits - 1);
 
     const ux = uX[idx];
     const uy = uY[idx];
     const uz = uZ[idx];
-    const typeName = CODE_TO_TYPE[uType[idx]] || 'raider';
+    const typeCode = uType[idx];
+    const typeName = CODE_TO_TYPE[typeCode] || 'raider';
     const scoreVal = uScore[idx];
+    const isBomber = typeCode === 3;
 
     if (state) {
       state.kills = (state.kills || 0) + 1;
@@ -621,7 +839,7 @@ export function createHorde({ scene, state, events, map } = {}) {
 
     const dropped = dropCoinsForUnit(ux, uy, uz, uCoinDrop[idx], uCoinChance[idx], combatFx);
     if (combatFx && typeof combatFx.spawnBurst === 'function') {
-      combatFx.spawnBurst(ux, uy + 0.48, uz, COLORS.enemyRed, 4);
+      combatFx.spawnBurst(ux, uy + 0.48, uz, isBomber ? 0xff8c1a : COLORS.enemyRed, isBomber ? 8 : 4);
     }
 
     events?.emit('enemy:kill', {
@@ -633,9 +851,22 @@ export function createHorde({ scene, state, events, map } = {}) {
       coins: dropped,
       score: scoreVal,
       isBoss: false,
+      isBomber,
       killsApplied: true,
       scoreApplied: true,
     });
+
+    // Goblin Bomber detonates on death, blowing up nearby enemies in a chain reaction!
+    if (isBomber && !opts.suppressBlast) {
+      bomberBlastQueue.push({
+        x: ux,
+        y: uy,
+        z: uz,
+        fromBarricade: Boolean(opts.fromBarricade),
+      });
+      processBomberQueue(combatFx);
+    }
+
     return true;
   }
 
@@ -662,15 +893,18 @@ export function createHorde({ scene, state, events, map } = {}) {
     return true;
   }
 
-  function damageBoss(dmg, combatFx) {
+  function damageBoss(dmg, combatFx, opts) {
     if (!boss.alive) return false;
     const applied = Number.isFinite(dmg) && dmg > 0 ? dmg : 0;
     if (applied <= 0) return false;
 
     boss.hp -= applied;
-    boss.hitFlash = 0.09;
-    if (activeBossRig) {
-      activeBossRig.hitFlash = 0.09;
+    if (!opts?.suppressFlash && boss.hitFlashCd <= 0) {
+      boss.hitFlash = 0.06;
+      boss.hitFlashCd = 0.22;
+      if (activeBossRig) {
+        activeBossRig.hitFlash = 0.06;
+      }
     }
 
     if (boss.hp <= 0) {
@@ -678,6 +912,8 @@ export function createHorde({ scene, state, events, map } = {}) {
       boss.alive = false;
       boss.dying = true;
       boss.dieAge = 0;
+      boss.slowTimer = 0;
+      boss.burnTimer = 0;
 
       if (state) {
         state.bossActive = false;
@@ -712,6 +948,7 @@ export function createHorde({ scene, state, events, map } = {}) {
 
       events?.emit('boss:kill', {
         id: boss.id,
+        tier: boss.tier,
         name: boss.name,
         wave: boss.wave,
         x: boss.x,
@@ -730,6 +967,7 @@ export function createHorde({ scene, state, events, map } = {}) {
     }
     events?.emit('boss:hit', {
       id: boss.id,
+      tier: boss.tier,
       name: boss.name,
       hp: Math.ceil(boss.hp),
       maxHp: boss.maxHp,
@@ -787,7 +1025,7 @@ export function createHorde({ scene, state, events, map } = {}) {
       }
     }
 
-    // Also hit Giant Boss if caught in AoE blast (Catapult boulder / King Whirlwind!)
+    // Also hit Giant Boss if caught in AoE blast (Catapult boulder / King Whirlwind / Meteors / Kegs!)
     if (boss.alive) {
       const dx = boss.x - x;
       const dz = boss.z - z;
@@ -801,13 +1039,194 @@ export function createHorde({ scene, state, events, map } = {}) {
     return hits;
   }
 
+  /**
+   * Normalizes slow factor safely: supports both "slow-by 0.55" (55% reduction -> 0.45x speed)
+   * and "speed multiplier 0.45" while keeping enemies visibly slowed in [0.30..0.75].
+   */
+  function normalizeSlowSpeedMult(factor) {
+    if (!Number.isFinite(factor) || factor <= 0) return 0.45;
+    // Standard v2 contract: Frost Tower slows by 55% (factor = 0.55 -> speedMult = 0.45) or factor = 0.45
+    const mult = factor > 0.5 ? 1 - factor : factor;
+    return Math.max(0.28, Math.min(0.82, mult));
+  }
+
+  function applySlowUnit(idx, factor = 0.55, duration = 2.5) {
+    if (!Number.isInteger(idx) || idx < 0 || idx >= MAX_UNITS || !uAlive[idx]) return false;
+    const dur = Number.isFinite(duration) && duration > 0 ? duration : 2.5;
+    const mult = normalizeSlowSpeedMult(factor);
+    uSlowTimer[idx] = Math.max(uSlowTimer[idx], dur);
+    uSlowFactor[idx] = uSlowTimer[idx] > 0 ? Math.min(uSlowFactor[idx], mult) : mult;
+    return true;
+  }
+
+  function applySlow(x, z, radius = 3.2, factor = 0.55, duration = 2.5) {
+    const r = Number.isFinite(radius) && radius > 0 ? radius : 3.2;
+    const dur = Number.isFinite(duration) && duration > 0 ? duration : 2.5;
+    const mult = normalizeSlowSpeedMult(factor);
+
+    let count = 0;
+    const padR = r + 0.8;
+    const cMin = gridCol(x - padR);
+    const cMax = gridCol(x + padR);
+    const rMin = gridRow(z - padR);
+    const rMax = gridRow(z + padR);
+
+    for (let row = rMin; row <= rMax; row++) {
+      const rowOff = row * GRID_COLS;
+      for (let col = cMin; col <= cMax; col++) {
+        let idx = cellHead[rowOff + col];
+        while (idx !== -1) {
+          if (uAlive[idx]) {
+            const dx = uX[idx] - x;
+            const dz = uZ[idx] - z;
+            const maxD = r + uRadius[idx];
+            if (dx * dx + dz * dz <= maxD * maxD) {
+              uSlowTimer[idx] = Math.max(uSlowTimer[idx], dur);
+              uSlowFactor[idx] = Math.min(uSlowFactor[idx], mult);
+              count++;
+            }
+          }
+          idx = unitNext[idx];
+        }
+      }
+    }
+
+    // Also gently chill active Boss (capped at 30% slow so bosses stay menacing!)
+    if (boss.alive) {
+      const dx = boss.x - x;
+      const dz = boss.z - z;
+      const maxD = r + boss.radius;
+      if (dx * dx + dz * dz <= maxD * maxD) {
+        boss.slowTimer = Math.max(boss.slowTimer, dur * 0.75);
+        boss.slowFactor = Math.min(boss.slowFactor, Math.max(0.7, mult));
+        count++;
+      }
+    }
+
+    return count;
+  }
+
+  function applyBurnUnit(idx, dps = 18, duration = 3.0) {
+    if (!Number.isInteger(idx) || idx < 0 || idx >= MAX_UNITS || !uAlive[idx]) return false;
+    const dur = Number.isFinite(duration) && duration > 0 ? duration : 3.0;
+    const rate = Number.isFinite(dps) && dps > 0 ? dps : 18;
+    uBurnTimer[idx] = Math.max(uBurnTimer[idx], dur);
+    uBurnDps[idx] = Math.max(uBurnDps[idx], rate);
+    return true;
+  }
+
+  function applyBurn(x, z, radius = 3.0, dps = 18, duration = 3.0) {
+    const r = Number.isFinite(radius) && radius > 0 ? radius : 3.0;
+    const dur = Number.isFinite(duration) && duration > 0 ? duration : 3.0;
+    const rate = Number.isFinite(dps) && dps > 0 ? dps : 18;
+
+    let count = 0;
+    const padR = r + 0.8;
+    const cMin = gridCol(x - padR);
+    const cMax = gridCol(x + padR);
+    const rMin = gridRow(z - padR);
+    const rMax = gridRow(z + padR);
+
+    for (let row = rMin; row <= rMax; row++) {
+      const rowOff = row * GRID_COLS;
+      for (let col = cMin; col <= cMax; col++) {
+        let idx = cellHead[rowOff + col];
+        while (idx !== -1) {
+          if (uAlive[idx]) {
+            const dx = uX[idx] - x;
+            const dz = uZ[idx] - z;
+            const maxD = r + uRadius[idx];
+            if (dx * dx + dz * dz <= maxD * maxD) {
+              uBurnTimer[idx] = Math.max(uBurnTimer[idx], dur);
+              uBurnDps[idx] = Math.max(uBurnDps[idx], rate);
+              count++;
+            }
+          }
+          idx = unitNext[idx];
+        }
+      }
+    }
+
+    if (boss.alive) {
+      const dx = boss.x - x;
+      const dz = boss.z - z;
+      const maxD = r + boss.radius;
+      if (dx * dx + dz * dz <= maxD * maxD) {
+        boss.burnTimer = Math.max(boss.burnTimer, dur);
+        boss.burnDps = Math.max(boss.burnDps, rate);
+        count++;
+      }
+    }
+
+    return count;
+  }
+
+  function getUnitsInRadius(x, z, radius = 6.0, maxCount = 6) {
+    const r = Number.isFinite(radius) && radius > 0 ? radius : 6.0;
+    const cap = Math.max(1, Math.min(32, Math.floor(maxCount || 6)));
+    const found = [];
+    const padR = r + 0.8;
+    const cMin = gridCol(x - padR);
+    const cMax = gridCol(x + padR);
+    const rMin = gridRow(z - padR);
+    const rMax = gridRow(z + padR);
+
+    for (let row = rMin; row <= rMax; row++) {
+      const rowOff = row * GRID_COLS;
+      for (let col = cMin; col <= cMax; col++) {
+        let idx = cellHead[rowOff + col];
+        while (idx !== -1) {
+          if (uAlive[idx]) {
+            const dx = uX[idx] - x;
+            const dz = uZ[idx] - z;
+            const dSq = dx * dx + dz * dz;
+            const maxD = r + uRadius[idx];
+            if (dSq <= maxD * maxD) {
+              found.push({
+                isBoss: false,
+                idx,
+                type: CODE_TO_TYPE[uType[idx]] || 'raider',
+                x: uX[idx],
+                y: uY[idx] + 0.55,
+                z: uZ[idx],
+                distSq: dSq,
+              });
+            }
+          }
+          idx = unitNext[idx];
+        }
+      }
+    }
+
+    if (boss.alive) {
+      const dx = boss.x - x;
+      const dz = boss.z - z;
+      const dSq = dx * dx + dz * dz;
+      const maxD = r + boss.radius;
+      if (dSq <= maxD * maxD) {
+        found.push({
+          isBoss: true,
+          idx: -1,
+          type: boss.id,
+          x: boss.x,
+          y: boss.y + 1.35,
+          z: boss.z,
+          distSq: dSq,
+        });
+      }
+    }
+
+    found.sort((a, b) => a.distSq - b.distSq);
+    if (found.length > cap) found.length = cap;
+    return found;
+  }
+
   function getNearestTarget(x, z, maxR = 24) {
     const rLimit = Number.isFinite(maxR) && maxR > 0 ? maxR : 24;
     let bestDistSq = rLimit * rLimit;
     let bestIdx = -1;
     let bestIsBoss = false;
 
-    // Check spatial grid cells within maxR
     const cMin = gridCol(x - rLimit);
     const cMax = gridCol(x + rLimit);
     const rMin = gridRow(z - rLimit);
@@ -897,7 +1316,6 @@ export function createHorde({ scene, state, events, map } = {}) {
         const dz = cellCenterZ - z;
         if (dx * dx + dz * dz > rLimitSq) continue;
 
-        // 3x3 neighborhood density score (favors huge red clumps on stairs/valley!)
         let score = own * 1.4;
         const nr0 = row > 0 ? row - 1 : 0;
         const nr1 = row < GRID_ROWS - 1 ? row + 1 : GRID_ROWS - 1;
@@ -909,7 +1327,6 @@ export function createHorde({ scene, state, events, map } = {}) {
             score += cellCount[off + nc];
           }
         }
-        // Slight urgency bonus for clumps closer to top of stairs / plateau
         if (cellCenterZ < 8.5) score *= 1.18;
 
         if (score > bestScore) {
@@ -920,7 +1337,6 @@ export function createHorde({ scene, state, events, map } = {}) {
       }
     }
 
-    // Check if Boss alone is a high-priority catapult target when crowd is thin
     if (boss.alive) {
       const bdx = boss.x - x;
       const bdz = boss.z - z;
@@ -937,7 +1353,6 @@ export function createHorde({ scene, state, events, map } = {}) {
 
     if (bestRow < 0) return null;
 
-    // Compute exact centroid of enemies in the winning 3x3 cluster
     let sumX = 0;
     let sumZ = 0;
     let cnt = 0;
@@ -992,6 +1407,63 @@ export function createHorde({ scene, state, events, map } = {}) {
 
   function getActiveCount() {
     return activeUnits + (boss.alive ? 1 : 0);
+  }
+
+  function getCountNear(x, z, radius = 4.8) {
+    const r = Number.isFinite(radius) && radius > 0 ? radius : 4.8;
+    const padR = r + 0.8;
+    const cMin = gridCol(x - padR);
+    const cMax = gridCol(x + padR);
+    const rMin = gridRow(z - padR);
+    const rMax = gridRow(z + padR);
+    let count = 0;
+
+    for (let row = rMin; row <= rMax; row++) {
+      const rowOff = row * GRID_COLS;
+      for (let col = cMin; col <= cMax; col++) {
+        let idx = cellHead[rowOff + col];
+        while (idx !== -1) {
+          if (uAlive[idx]) {
+            const dx = uX[idx] - x;
+            const dz = uZ[idx] - z;
+            const maxD = r + uRadius[idx];
+            if (dx * dx + dz * dz <= maxD * maxD) {
+              count++;
+            }
+          }
+          idx = unitNext[idx];
+        }
+      }
+    }
+
+    if (boss.alive) {
+      const dx = boss.x - x;
+      const dz = boss.z - z;
+      const maxD = r + boss.radius;
+      if (dx * dx + dz * dz <= maxD * maxD) {
+        count++;
+      }
+    }
+
+    return count;
+  }
+
+  function getBombers() {
+    const out = [];
+    for (let i = 0; i < MAX_UNITS; i++) {
+      if (uAlive[i] && uType[i] === 3) {
+        out.push({
+          idx: i,
+          type: 'bomber',
+          x: uX[i],
+          y: uY[i],
+          z: uZ[i],
+          hp: uHp[i],
+          radius: uRadius[i],
+        });
+      }
+    }
+    return out;
   }
 
   function damageBarricade(barricade, dmg, combatFx) {
@@ -1064,28 +1536,20 @@ export function createHorde({ scene, state, events, map } = {}) {
     });
   }
 
-  /**
-   * Computes flow-field goal vector (goalX, goalZ) around cliffs, outpost rock,
-   * stairs walls, and plateau towers toward Keep / King / Knights / Barricade.
-   */
   function computeFlowTarget(x, z, laneOff, isFlanker) {
-    // Zone 1: Lower valley -> funnel around outpost rock into the wide white stairs
     if (z > stairsBotZ + 0.35) {
       if (isFlanker && z > outpostZ - 1.2) {
-        // Swirl dramatically around the forward outpost ledge (like the ad screenshot!)
         return { gx: outpostX - 2.2, gz: outpostZ - 2.4 };
       }
       const entryX = Math.max(stairsMinX + 0.55, Math.min(stairsMaxX - 0.55, laneOff * 0.85));
       return { gx: entryX, gz: stairsBotZ - 0.5 };
     }
 
-    // Zone 2: Central staircase -> march straight up the 8 white steps onto the courtyard!
     if (z > stairsTopZ - 0.25) {
       const stairX = Math.max(stairsMinX + 0.5, Math.min(stairsMaxX - 0.5, laneOff * 0.65));
       return { gx: stairX, gz: stairsTopZ - 1.2 };
     }
 
-    // Zone 3: Upper courtyard plateau -> rush straight at the Citadel (Keep)!
     return { gx: keepX, gz: keepZ };
   }
 
@@ -1107,7 +1571,6 @@ export function createHorde({ scene, state, events, map } = {}) {
 
     // 2) Cliff wall / parapet separation between lower valley and upper plateau
     if (nz >= stairsTopZ && nz <= stairsBotZ + 0.3) {
-      // On staircase band: keep inside stair walls if approaching from stairs, else stay below cliff face
       const insideStairBand = nx >= stairsMinX - 0.55 && nx <= stairsMaxX + 0.55;
       if (insideStairBand) {
         const minSX = stairsMinX + Math.min(0.95, radius * 0.65);
@@ -1115,21 +1578,18 @@ export function createHorde({ scene, state, events, map } = {}) {
         if (nx < minSX) nx = minSX;
         if (nx > maxSX) nx = maxSX;
       } else {
-        // Outside stair width -> keep on lower valley side of cliff face
         nz = Math.max(nz, stairsBotZ + 0.35);
       }
     } else if (nz < stairsTopZ) {
-      // On upper courtyard plateau: clamp within walls and push gently around upper towers
       nx = Math.max(MAP.plateau.minX + radius, Math.min(MAP.plateau.maxX - radius, nx));
       nz = Math.max(MAP.plateau.minZ + radius, nz);
 
       if (!isBoss) {
-        // Avoid clipping through right/left upper archer tower stone bases
-        const towers = [rightTower, leftTower];
-        for (let t = 0; t < 2; t++) {
-          const tdx = nx - towers[t].x;
-          const tdz = nz - towers[t].z;
-          const tMin = 1.9 + radius;
+        for (let t = 0; t < plateauObstacles.length; t++) {
+          const obs = plateauObstacles[t];
+          const tdx = nx - obs.x;
+          const tdz = nz - obs.z;
+          const tMin = (t < 2 ? 1.9 : 1.55) + radius;
           const tSq = tdx * tdx + tdz * tdz;
           if (tSq < tMin * tMin && tSq > 0.0001) {
             const td = Math.sqrt(tSq);
@@ -1139,12 +1599,11 @@ export function createHorde({ scene, state, events, map } = {}) {
         }
       }
     } else {
-      // Lower valley outer cliffs
       nx = Math.max(MAP.valley.minX + radius, Math.min(MAP.valley.maxX - radius, nx));
       nz = Math.min(MAP.valley.maxZ - radius, nz);
     }
 
-    // 3) Keep solid hull collision (don't walk inside Town Hall)
+    // 3) Keep solid hull collision
     const kdx = nx - keepX;
     const kdz = nz - keepZ;
     const kMin = keepRadius + radius * 0.85;
@@ -1202,6 +1661,8 @@ export function createHorde({ scene, state, events, map } = {}) {
       rig.root.scale.setScalar(boss.scale * shrink);
       if (rig.slashArc) rig.slashArc.visible = false;
       if (rig.telegraphRing) rig.telegraphRing.visible = false;
+      if (rig.telegraphInner) rig.telegraphInner.visible = false;
+      if (rig.impactCracks) rig.impactCracks.visible = false;
       return;
     }
 
@@ -1211,9 +1672,45 @@ export function createHorde({ scene, state, events, map } = {}) {
     }
 
     rig.root.visible = true;
+
+    // Elemental status ticks on Boss (Frost slow & Fire burn DoT!)
+    if (boss.slowTimer > 0) {
+      boss.slowTimer = Math.max(0, boss.slowTimer - dt);
+      if (boss.slowTimer <= 0) boss.slowFactor = 1.0;
+    }
+    if (boss.burnTimer > 0) {
+      boss.burnTimer = Math.max(0, boss.burnTimer - dt);
+      if (boss.burnDps > 0) {
+        damageBoss(boss.burnDps * dt, combatFx, { suppressFlash: true });
+        if (!boss.alive) return;
+      }
+      if (boss.burnTimer <= 0) boss.burnDps = 0;
+    }
+
     const isEnraged = boss.hp <= boss.maxHp * 0.5;
-    boss.attackCd = Math.max(0, boss.attackCd - dt * (isEnraged ? 1.22 : 1.0));
+    const bossSlowMult = boss.slowTimer > 0 ? boss.slowFactor : 1.0;
+    boss.attackCd = Math.max(0, boss.attackCd - dt * (isEnraged ? 1.22 : 1.0) * bossSlowMult);
     if (boss.hitFlash > 0) boss.hitFlash = Math.max(0, boss.hitFlash - dt);
+    if (boss.hitFlashCd > 0) boss.hitFlashCd = Math.max(0, boss.hitFlashCd - dt);
+
+    // Wave 7+ Colossal Horde Emperor (Tier 4): summons 4 Goblin Bombers every 7 seconds!
+    if (boss.summonsBombers && (!state || state.phase === 'playing')) {
+      boss.summonTimer -= dt;
+      if (boss.summonTimer <= 0) {
+        boss.summonTimer = boss.summonInterval;
+        const hpScale = WAVES[Math.min(WAVES.length - 1, Math.max(0, (boss.wave || 7) - 1))]?.hpScale || 1.4;
+        const sCount = boss.summonCount || EMPEROR_SUMMON_COUNT;
+        for (let s = 0; s < sCount; s++) {
+          const angle = ((s / sCount) - 0.375) * Math.PI * 1.4;
+          const sx = boss.x + Math.sin(angle) * (2.4 + (s & 1) * 0.9);
+          const sz = Math.min(MAP.valley.maxZ - 1.0, boss.z + 1.2 + Math.abs(Math.cos(angle)) * 1.2);
+          spawnUnit('bomber', sx, sz, hpScale);
+        }
+        if (combatFx && typeof combatFx.spawnBurst === 'function') {
+          combatFx.spawnBurst(boss.x, boss.y + 1.2, boss.z, 0xff8c1a, 12);
+        }
+      }
+    }
 
     const hasBarricade = Boolean(
       barricade && (barricade.alive ?? barricade.active ?? (barricade.hp > 0)) && barricade.hp > 0
@@ -1227,7 +1724,6 @@ export function createHorde({ scene, state, events, map } = {}) {
       (!state || (state.kingHp > 0 && (state.kingRespawnTimer || 0) <= 0))
     );
 
-    // Check melee target priority: Barricade -> nearby Knight -> nearby King -> Keep
     let combatTarget = null;
     let targetX = keepX;
     let targetZ = keepZ;
@@ -1275,7 +1771,6 @@ export function createHorde({ scene, state, events, map } = {}) {
         boss.swingTargetKind = combatTarget.kind;
       }
     } else if (boss.swingTimer <= 0) {
-      // March menacingly up the stairs toward Keep (or King if aggroed)
       const flow = computeFlowTarget(boss.x, boss.z, 0, false);
       const gx = targetX !== keepX || targetZ !== keepZ ? targetX : flow.gx;
       const gz = targetX !== keepX || targetZ !== keepZ ? targetZ : flow.gz;
@@ -1284,7 +1779,7 @@ export function createHorde({ scene, state, events, map } = {}) {
       const d = Math.hypot(dx, dz) || 1;
       const nx = dx / d;
       const nz = dz / d;
-      const moveSpeed = boss.speed * (isEnraged ? 1.15 : 1.0);
+      const moveSpeed = boss.speed * (isEnraged ? 1.15 : 1.0) * bossSlowMult;
 
       let nextX = boss.x + nx * moveSpeed * dt;
       let nextZ = boss.z + nz * moveSpeed * dt;
@@ -1304,7 +1799,6 @@ export function createHorde({ scene, state, events, map } = {}) {
       boss.animPhase += dt * moveSpeed * 2.4;
     }
 
-    // Drive 3-stage cleaver swing choreography (windup 0..0.35 -> blazing cleave strike 0.35..0.72 -> recovery)
     let swingProgress = 0;
     if (boss.swingTimer > 0) {
       boss.swingTimer = Math.max(0, boss.swingTimer - dt);
@@ -1327,6 +1821,18 @@ export function createHorde({ scene, state, events, map } = {}) {
     rig.root.scale.setScalar(boss.scale);
 
     animateBossRig(rig, dt, combatTarget ? 0 : boss.animPhase, swingProgress, isEnraged);
+
+    // Subtle frosty cyan / fiery burn tint on Boss armor when affected by elemental towers!
+    if (rig.armorMat) {
+      if (boss.slowTimer > 0) {
+        rig.armorMat.color.setRGB(0.68, 1.12, 1.28);
+      } else if (boss.burnTimer > 0) {
+        const bFlicker = 0.5 + 0.5 * Math.sin(elapsed * 16);
+        rig.armorMat.color.setRGB(1.12 + bFlicker * 0.16, 0.90 + bFlicker * 0.10, 0.76);
+      } else {
+        rig.armorMat.color.setRGB(1.0, 1.0, 1.0);
+      }
+    }
   }
 
   function update(dt, kingPos, barricade, knights, combatFx) {
@@ -1354,11 +1860,12 @@ export function createHorde({ scene, state, events, map } = {}) {
     const hasKnights = Array.isArray(knights) && knights.length > 0;
     const kbDecay = Math.exp(-9.5 * step);
 
-    // 2) Update Giant Boss
+    // 2) Update Giant Boss (including Wave 7 Emperor Bomber summons!)
     updateBoss(step, kingPos, barricade, knights, combatFx);
 
-    // 3) Simulate & pack all live + dying units into the SINGLE InstancedMesh (1 draw call!)
+    // 3) Simulate & pack all live + dying units into the SINGLE InstancedMesh (+ overhead bomber kegs!)
     let instCount = 0;
+    let kegCount = 0;
 
     for (let i = 0; i < MAX_UNITS; i++) {
       // Dying micro-pop animation (0.18s hop + spin + shrink; 0 collision interference!)
@@ -1381,7 +1888,7 @@ export function createHorde({ scene, state, events, map } = {}) {
           writeRGB(hordeColArr, instCount, 2.5, 2.5, 2.5);
         } else {
           const tint = CLASS_TINT[uType[i]] || CLASS_TINT[0];
-          writeRGB(hordeColArr, instCount, tint[0] * 1.35, tint[1] * 0.8, tint[2] * 0.7);
+          writeRGB(hordeColArr, instCount, tint[0] * 1.35, tint[1] * 0.85, tint[2] * 0.7);
         }
         instCount++;
         continue;
@@ -1389,20 +1896,38 @@ export function createHorde({ scene, state, events, map } = {}) {
 
       if (!uAlive[i]) continue;
 
+      // Elemental status ticks (Frost slow & Fire burn DoT!)
+      let slowMult = 1.0;
+      if (uSlowTimer[i] > 0) {
+        uSlowTimer[i] = Math.max(0, uSlowTimer[i] - step);
+        slowMult = uSlowTimer[i] > 0 ? uSlowFactor[i] : 1.0;
+        if (uSlowTimer[i] <= 0) uSlowFactor[i] = 1.0;
+      }
+      if (uBurnTimer[i] > 0) {
+        uBurnTimer[i] = Math.max(0, uBurnTimer[i] - step);
+        if (uBurnDps[i] > 0) {
+          uHp[i] -= uBurnDps[i] * step;
+          if (uHp[i] <= 0) {
+            killUnit(i, combatFx);
+            continue;
+          }
+        }
+        if (uBurnTimer[i] <= 0) uBurnDps[i] = 0;
+      }
+
       let ux = uX[i];
       let uz = uZ[i];
       const rad = uRadius[i];
-      const spd = uSpeed[i];
+      const spd = uSpeed[i] * slowMult;
+      const isBomber = uType[i] === 3;
 
       if (uHitFlash[i] > 0) uHitFlash[i] = Math.max(0, uHitFlash[i] - step);
-      if (uAttackCd[i] > 0) uAttackCd[i] = Math.max(0, uAttackCd[i] - step);
+      if (uAttackCd[i] > 0) uAttackCd[i] = Math.max(0, uAttackCd[i] - step * slowMult);
 
-      // Once flanker wraps around outpost rock, join main staircase avalanche
       if (uFlank[i] && (uz < outpostZ - 1.2 || ux < outpostX - 2.6)) {
         uFlank[i] = 0;
       }
 
-      // Check local combat engagements: Barricade -> Knights -> King -> Keep
       let attacking = false;
       let attackFaceX = ux;
       let attackFaceZ = uz - 1;
@@ -1411,7 +1936,15 @@ export function createHorde({ scene, state, events, map } = {}) {
       let hasCustomTarget = false;
 
       // A) Barricade blocking top of stairs (z ≈ 1.1)
-      if (hasBarricade && uz <= barZ + 1.05 && uz >= barZ - 0.4 && Math.abs(ux) <= 3.25) {
+      if (hasBarricade && uz <= barZ + 1.08 && uz >= barZ - 0.4 && Math.abs(ux) <= 3.25) {
+        if (isBomber) {
+          // Goblin Bomber suicides into the Barricade, blasting both the Barricade and nearby raiders!
+          const bomberDef = getEnemyDef('bomber');
+          const barDmg = Number.isFinite(bomberDef.barricadeDamage) ? bomberDef.barricadeDamage : Math.max(65, uDamage[i]);
+          damageBarricade(barricade, barDmg, combatFx);
+          killUnit(i, combatFx, { fromBarricade: true });
+          continue;
+        }
         attacking = true;
         attackFaceX = ux;
         attackFaceZ = barZ;
@@ -1425,10 +1958,10 @@ export function createHorde({ scene, state, events, map } = {}) {
         }
       }
 
-      // B) Nearby friendly Blue Knights (from Barracks)
+      // B) Nearby friendly Blue Knights
       if (!attacking && hasKnights && uz < 7.5) {
         let bestKn = null;
-        let bestKnSq = 12.25; // aggro radius 3.5
+        let bestKnSq = 12.25;
         for (let k = 0; k < knights.length; k++) {
           const kn = knights[k];
           if (!kn || !(kn.alive ?? kn.active ?? (kn.hp > 0)) || kn.hp <= 0) continue;
@@ -1456,7 +1989,7 @@ export function createHorde({ scene, state, events, map } = {}) {
         }
       }
 
-      // C) Nearby King (aggro if King runs into the horde!)
+      // C) Nearby King
       if (!attacking && kingAlive) {
         const kdx = kxPos - ux;
         const kdz = kzPos - uz;
@@ -1468,7 +2001,7 @@ export function createHorde({ scene, state, events, map } = {}) {
           attackFaceZ = kzPos;
           if (uAttackCd[i] <= 0) {
             uAttackCd[i] = 1.0 / Math.max(0.25, uAttackRate[i]);
-            damageKing(uDamage[i], ux, uz, false, kingPos);
+            damageKing(isBomber ? 24 : uDamage[i], ux, uz, false, kingPos);
           }
         } else if (!hasCustomTarget && kSq <= 13.7 && Math.abs(uY[i] - (kingPos.y ?? 2.0)) < 1.35) {
           moveTargetX = kxPos;
@@ -1483,6 +2016,11 @@ export function createHorde({ scene, state, events, map } = {}) {
         const kdz = keepZ - uz;
         const hitKeepR = keepRadius + rad + 0.45;
         if (kdx * kdx + kdz * kdz <= hitKeepR * hitKeepR) {
+          if (isBomber) {
+            damageKeep(45, ux, uz, false);
+            killUnit(i, combatFx);
+            continue;
+          }
           attacking = true;
           attackFaceX = keepX;
           attackFaceZ = keepZ;
@@ -1493,7 +2031,6 @@ export function createHorde({ scene, state, events, map } = {}) {
         }
       }
 
-      // Flow steering velocity
       let vx = uKbX[i];
       let vz = uKbZ[i];
 
@@ -1515,7 +2052,7 @@ export function createHorde({ scene, state, events, map } = {}) {
         vz += (dz / d) * spd;
       }
 
-      // O(N) Spatial Hash Grid Separation (bounded 10 neighbor checks -> rock-solid 60fps at 360+ units!)
+      // O(N) Spatial Hash Grid Separation (bounded 10 checks/unit)
       const col = gridCol(ux);
       const row = gridRow(uz);
       const r0 = row > 0 ? row - 1 : 0;
@@ -1559,7 +2096,6 @@ export function createHorde({ scene, state, events, map } = {}) {
       let nextX = ux + vx * step;
       let nextZ = uz + vz * step;
 
-      // Hard stop at live barricade line
       if (hasBarricade && nextZ < barZ + 0.72 && uz >= barZ - 0.35 && Math.abs(nextX) <= 3.25) {
         nextZ = barZ + 0.72;
       }
@@ -1575,13 +2111,11 @@ export function createHorde({ scene, state, events, map } = {}) {
       uVx[i] = vx;
       uVz[i] = vz;
 
-      // Decay knockback
       uKbX[i] *= kbDecay;
       uKbZ[i] *= kbDecay;
       if (Math.abs(uKbX[i]) < 0.03) uKbX[i] = 0;
       if (Math.abs(uKbZ[i]) < 0.03) uKbZ[i] = 0;
 
-      // Smooth facing yaw
       const faceDx = attacking ? attackFaceX - ux : vx;
       const faceDz = attacking ? attackFaceZ - uz : vz;
       if (faceDx * faceDx + faceDz * faceDz > 0.04) {
@@ -1592,17 +2126,16 @@ export function createHorde({ scene, state, events, map } = {}) {
         uYaw[i] += diff * Math.min(1, step * 10);
       }
 
-      // March bounce + waddle / attack lunge animation
-      uAnimPhase[i] += step * (attacking ? 11.5 : spd * 3.1);
+      uAnimPhase[i] += step * (attacking ? 11.5 * slowMult : spd * 3.1);
       const stride = Math.sin(uAnimPhase[i]);
       const hop = attacking ? 0.03 : Math.abs(stride) * 0.11 * uScale[i];
       const lean = attacking
         ? 0.24 + Math.max(0, stride) * 0.22
-        : (uType[i] === 1 ? 0.28 : 0.14);
+        : (uType[i] === 1 ? 0.28 : 0.15);
       const roll = attacking ? 0 : Math.cos(uAnimPhase[i]) * 0.12;
 
       const s = uScale[i];
-      const sx = uType[i] === 2 ? s * 1.12 : uType[i] === 1 ? s * 0.88 : s;
+      const sx = uType[i] === 2 ? s * 1.14 : uType[i] === 1 ? s * 0.88 : s;
       const sy = s * (uHitFlash[i] > 0 ? 0.88 : 1.0);
       const sz = s;
 
@@ -1610,20 +2143,57 @@ export function createHorde({ scene, state, events, map } = {}) {
       const cyY = Math.cos(uYaw[i]);
       writeYXZMatrix(hordeMatArr, instCount, ux, uy + hop, uz, lean, syY, cyY, roll, sx, sy, sz);
 
+      // Instance color priority: hit-flash > icy frost cyan (#5BE8FF) > fiery burn flicker > class tint
       if (uHitFlash[i] > 0) {
         writeRGB(hordeColArr, instCount, 2.5, 2.5, 2.5);
+      } else if (uSlowTimer[i] > 0) {
+        // Frosty cyan tint (#5BE8FF) unmistakable in the red sea!
+        writeRGB(hordeColArr, instCount, 0.42, 1.52, 1.82);
+      } else if (uBurnTimer[i] > 0) {
+        const flicker = 0.5 + 0.5 * Math.sin(elapsed * 18 + uAnimPhase[i]);
+        writeRGB(hordeColArr, instCount, 1.55 + flicker * 0.65, 0.88 + flicker * 0.55, 0.18);
       } else {
         const tint = CLASS_TINT[uType[i]] || CLASS_TINT[0];
         writeRGB(hordeColArr, instCount, tint[0], tint[1], tint[2]);
       }
 
       instCount++;
+
+      // Overhead pulsing powder keg for live Goblin Bombers (max 24, 16 tris each)
+      if (isBomber && kegCount < MAX_BOMBER_KEGS) {
+        const pulse = 0.5 + 0.5 * Math.sin(elapsed * 14 + uAnimPhase[i] * 0.6);
+        const kegS = s * (0.98 + pulse * 0.22);
+        const kegY = uy + hop + 1.24 * s;
+        const kegYaw = elapsed * 2.8 + i;
+        writeYXZMatrix(
+          kegMatArr,
+          kegCount,
+          ux,
+          kegY,
+          uz,
+          0.12 * stride,
+          Math.sin(kegYaw),
+          Math.cos(kegYaw),
+          0.1 * Math.cos(uAnimPhase[i]),
+          kegS,
+          kegS,
+          kegS
+        );
+        writeRGB(kegColArr, kegCount, 1.15 + pulse * 0.75, 0.95 + pulse * 0.65, 0.85 + pulse * 0.35);
+        kegCount++;
+      }
     }
 
     hordeMesh.count = instCount;
     if (instCount > 0) {
       hordeMesh.instanceMatrix.needsUpdate = true;
       if (hordeMesh.instanceColor) hordeMesh.instanceColor.needsUpdate = true;
+    }
+
+    bomberKegMesh.count = kegCount;
+    if (kegCount > 0) {
+      bomberKegMesh.instanceMatrix.needsUpdate = true;
+      if (bomberKegMesh.instanceColor) bomberKegMesh.instanceColor.needsUpdate = true;
     }
 
     syncEnemyCount();
@@ -1635,12 +2205,18 @@ export function createHorde({ scene, state, events, map } = {}) {
     uKbX.fill(0);
     uKbZ.fill(0);
     uHitFlash.fill(0);
+    uSlowTimer.fill(0);
+    uSlowFactor.fill(1.0);
+    uBurnTimer.fill(0);
+    uBurnDps.fill(0);
+    bomberBlastQueue.length = 0;
     cellHead.fill(-1);
     cellCount.fill(0);
     unitNext.fill(-1);
     activeUnits = 0;
     spawnCursor = 0;
     hordeMesh.count = 0;
+    bomberKegMesh.count = 0;
 
     boss.alive = false;
     boss.dying = false;
@@ -1649,6 +2225,12 @@ export function createHorde({ scene, state, events, map } = {}) {
     boss.swingHitApplied = false;
     boss.swingTargetKind = null;
     boss.hitFlash = 0;
+    boss.hitFlashCd = 0;
+    boss.slowTimer = 0;
+    boss.slowFactor = 1.0;
+    boss.burnTimer = 0;
+    boss.burnDps = 0;
+    boss.summonTimer = 4.0;
     hideAllBossRigs();
 
     if (state) {
@@ -1665,6 +2247,8 @@ export function createHorde({ scene, state, events, map } = {}) {
     }
     unitGeom.dispose();
     unitMat.dispose();
+    kegGeom.dispose();
+    kegMat.dispose();
     for (const rig of bossRigCache.values()) {
       disposeBossRig(rig);
     }
@@ -1681,6 +2265,14 @@ export function createHorde({ scene, state, events, map } = {}) {
     damageUnit,
     damageArea,
     damageBoss,
+    applySlow,
+    applySlowUnit,
+    applyBurn,
+    applyBurnUnit,
+    getUnitsInRadius,
+    getTargetsInRadius: getUnitsInRadius,
+    getCountNear,
+    getBombers,
     getNearestTarget,
     getDensestCluster,
     getBoss,

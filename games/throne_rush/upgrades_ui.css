@@ -75,16 +75,16 @@
 }
 
 /* ==================== ROYAL RALLY SKILL BUTTON (#btn-rally «ЗА ТРОН!») ==================== */
-/* Positioned cleanly left of #btn-whirlwind (right: 14px, 74x74) and below #hud-tutorial (bottom: 104px) */
+/* Aligned cleanly in 3-button bottom-right row: [#btn-meteor] [#btn-rally] [#btn-whirlwind] */
 #btn-rally,
 .btn-rally {
   position: absolute;
-  right: calc(98px + var(--safe-right, 0px));
+  right: calc(96px + var(--safe-right, 0px));
   bottom: calc(20px + var(--inset-bottom, 0px));
-  width: 68px;
-  height: 68px;
-  min-width: 68px;
-  min-height: 68px;
+  width: 66px;
+  height: 66px;
+  min-width: 66px;
+  min-height: 66px;
   padding: 4px;
   border-radius: 19px;
   border: 2px solid var(--gold, #FFD23F);
@@ -264,7 +264,7 @@
   position: relative;
   width: 100%;
   max-width: 390px;
-  max-height: min(84dvh, 660px);
+  max-height: min(90dvh, 740px);
   border-radius: var(--radius-xl, 22px);
   background: var(--bg-surface, #14151A);
   border: 1px solid var(--border-bright, #363A48);
@@ -294,7 +294,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 16px 14px 13px 16px;
+  padding: 13px 14px 11px 16px;
   border-bottom: 1px solid var(--border-subtle, #242630);
   background: var(--bg-surface, #14151A);
   flex-shrink: 0;
@@ -403,10 +403,10 @@
   flex: 1 1 auto;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 12px 14px 16px;
+  padding: 10px 14px 12px;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 7px;
   touch-action: pan-y;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
@@ -437,7 +437,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 11px 10px;
+  padding: 9px 10px;
   border-radius: var(--radius-md, 14px);
   background: var(--bg-black, #0A0A0D);
   border: 1px solid var(--border-subtle, #242630);
@@ -648,6 +648,444 @@
   letter-spacing: 0.04em;
 }
 
+/* ==================== 3RD SKILL: METEOR STORM (#btn-meteor «МЕТЕОРЫ!») ==================== */
+/* Leftmost in bottom-right 3-skill row alongside #btn-rally (96px) & #btn-whirlwind (14px) */
+#btn-meteor,
+.btn-meteor {
+  position: absolute;
+  right: calc(170px + var(--safe-right, 0px));
+  bottom: calc(20px + var(--inset-bottom, 0px));
+  width: 66px;
+  height: 66px;
+  min-width: 66px;
+  min-height: 66px;
+  padding: 4px;
+  border-radius: 19px;
+  border: 2px solid var(--border-bright, #363A48);
+  background: var(--bg-matte, rgba(12, 14, 20, 0.92));
+  color: var(--mono-gray, #A5AFBE);
+  font-family: var(--font-sans, 'Montserrat', 'Inter', 'SF Pro Display', 'Segoe UI', system-ui, sans-serif);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  pointer-events: auto;
+  cursor: pointer;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.54);
+  transition: transform 90ms ease, border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+  z-index: 24;
+}
+
+#btn-meteor.is-charging,
+#btn-meteor:disabled,
+.btn-meteor.is-charging {
+  border-color: rgba(255, 122, 26, 0.42);
+  color: var(--mono-gray, #A5AFBE);
+}
+
+#btn-meteor.is-ready,
+.btn-meteor.is-ready {
+  background: linear-gradient(145deg, #FFD23F 0%, #FF6B1A 100%);
+  color: var(--lime-ink, #0A0C10);
+  border-color: var(--white, #FAFCFF);
+  box-shadow: 0 4px 0 #C44606, 0 10px 24px rgba(0, 0, 0, 0.58);
+  animation: trMeteorReadyPulse 540ms ease-in-out infinite alternate;
+}
+
+#btn-meteor.is-active,
+.btn-meteor.is-active {
+  background: var(--lime, #C6FF2E);
+  color: var(--lime-ink, #0A0C10);
+  border-color: #FF6B1A;
+  box-shadow: 0 4px 0 var(--lime-dim, #9AD114), 0 10px 24px rgba(0, 0, 0, 0.58);
+}
+
+#btn-meteor:active:not(:disabled),
+.btn-meteor:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.meteor-fever-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0%;
+  background: linear-gradient(180deg, rgba(255, 107, 26, 0.58) 0%, rgba(255, 210, 63, 0.45) 100%);
+  pointer-events: none;
+  transition: height 120ms linear;
+  z-index: 1;
+}
+
+#btn-meteor.is-ready .meteor-fever-fill,
+.btn-meteor.is-ready .meteor-fever-fill {
+  opacity: 0;
+}
+
+.meteor-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  line-height: 1;
+}
+
+.meteor-icon {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  color: #FF8C2A;
+}
+
+#btn-meteor.is-ready .meteor-icon,
+#btn-meteor.is-active .meteor-icon,
+.btn-meteor.is-ready .meteor-icon,
+.btn-meteor.is-active .meteor-icon {
+  color: var(--lime-ink, #0A0C10);
+}
+
+.meteor-label {
+  font-size: 8.5px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.meteor-fever-text,
+.meteor-pct {
+  position: relative;
+  z-index: 2;
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, Consolas, monospace);
+  font-size: 9.5px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--gold, #FFD23F);
+}
+
+#btn-meteor.is-ready .meteor-fever-text,
+#btn-meteor.is-ready .meteor-pct,
+.btn-meteor.is-ready .meteor-fever-text {
+  display: none;
+}
+
+/* ==================== COMBO PILL (#hud-combo) ==================== */
+#hud-combo,
+.hud-combo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  background: var(--lime, #C6FF2E);
+  color: var(--lime-ink, #0A0C10);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  box-shadow: 0 2px 0 var(--lime-dim, #9AD114), 0 4px 12px rgba(0, 0, 0, 0.45);
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, Consolas, monospace);
+  font-size: 12px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+  line-height: 1.1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+  transform-origin: right center;
+  will-change: transform;
+}
+
+#hud-combo.is-hot,
+.hud-combo.is-hot {
+  background: var(--gold, #FFD23F);
+  color: var(--lime-ink, #0A0C10);
+  box-shadow: 0 2px 0 var(--gold-deep, #D98F16), 0 4px 14px rgba(0, 0, 0, 0.48);
+}
+
+#hud-combo.is-blazing,
+.hud-combo.is-blazing {
+  background: linear-gradient(95deg, #FF6B1A 0%, #FFD23F 100%);
+  color: var(--lime-ink, #0A0C10);
+  box-shadow: 0 2px 0 #C44606, 0 4px 14px rgba(0, 0, 0, 0.5);
+}
+
+#hud-combo.combo-pop,
+#hud-combo.pop,
+.hud-combo.combo-pop,
+.hud-combo.pop {
+  animation: trComboPop 220ms cubic-bezier(0.2, 1.45, 0.32, 1);
+}
+
+/* ==================== ROGUELITE MODAL: «ДАР КОРОЛЯ» (#modal-blessings) ==================== */
+#modal-blessings {
+  position: absolute;
+  inset: 0;
+  z-index: 46;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding:
+    calc(12px + var(--inset-top, 0px))
+    calc(12px + var(--safe-right, 0px))
+    calc(12px + var(--inset-bottom, 0px))
+    calc(12px + var(--safe-left, 0px));
+  background: rgba(6, 6, 8, 0.90);
+  animation: trFadeIn 150ms ease;
+}
+
+#modal-blessings .modal-card,
+.blessings-card {
+  position: relative;
+  width: 100%;
+  max-width: 390px;
+  max-height: min(90dvh, 690px);
+  border-radius: var(--radius-xl, 22px);
+  background: var(--bg-surface, #14151A);
+  border: 1px solid var(--border-bright, #363A48);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.88);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  animation: trModalPopIn 220ms cubic-bezier(0.2, 1.25, 0.3, 1);
+}
+
+#modal-blessings .modal-card::before,
+.blessings-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--gold, #FFD23F) 0%, #38E8FF 50%, var(--lime, #C6FF2E) 100%);
+}
+
+.blessings-header,
+#modal-blessings .modal-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  padding: 16px 14px 12px;
+  border-bottom: 1px solid var(--border-subtle, #242630);
+  flex-shrink: 0;
+}
+
+.blessings-kicker {
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, Consolas, monospace);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold, #FFD23F);
+  line-height: 1;
+}
+
+.blessings-title,
+#modal-blessings .modal-title {
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--white, #FAFCFF);
+  line-height: 1.1;
+}
+
+.blessings-subtitle {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--mono-gray, #A5AFBE);
+  line-height: 1.25;
+}
+
+/* 3-Card Vertical Stack (fits cleanly on 360x780 & 390x844 with zero clipping) */
+.blessing-grid {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 12px 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+/* Works identically whether tag/title/desc are direct children OR wrapped in .blessing-card__body */
+.blessing-card {
+  --blessing-accent: var(--gold, #FFD23F);
+  --blessing-accent-bg: rgba(255, 210, 63, 0.13);
+  --blessing-accent-border: rgba(255, 210, 63, 0.44);
+  position: relative;
+  width: 100%;
+  min-height: 82px;
+  padding: 11px 12px 11px 14px;
+  border-radius: 16px;
+  border: 1.5px solid var(--border-bright, #363A48);
+  background: var(--bg-black, #0A0A0D);
+  color: var(--white, #FAFCFF);
+  font-family: var(--font-sans, 'Montserrat', 'Inter', 'SF Pro Display', 'Segoe UI', system-ui, sans-serif);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  column-gap: 11px;
+  row-gap: 3px;
+  align-items: center;
+  transition: transform 95ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+
+.blessing-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 4px;
+  background: var(--blessing-accent);
+}
+
+.blessing-card:nth-child(2),
+.blessing-card[data-accent="cyan"],
+.blessing-card[data-blessing="chain_lightning"],
+.blessing-card[data-blessing="frost_whirlwind"] {
+  --blessing-accent: #38E8FF;
+  --blessing-accent-bg: rgba(56, 232, 255, 0.13);
+  --blessing-accent-border: rgba(56, 232, 255, 0.44);
+}
+
+.blessing-card:nth-child(3),
+.blessing-card[data-accent="lime"],
+.blessing-card[data-blessing="champion_knights"],
+.blessing-card[data-blessing="gold_magnet"] {
+  --blessing-accent: var(--lime, #C6FF2E);
+  --blessing-accent-bg: rgba(198, 255, 46, 0.13);
+  --blessing-accent-border: rgba(198, 255, 46, 0.44);
+}
+
+.blessing-card[data-accent="fire"],
+.blessing-card[data-blessing="fire_arrows"],
+.blessing-card[data-blessing="mega_boulders"] {
+  --blessing-accent: #FF7A1A;
+  --blessing-accent-bg: rgba(255, 122, 26, 0.14);
+  --blessing-accent-border: rgba(255, 122, 26, 0.48);
+}
+
+.blessing-card[data-accent="gold"],
+.blessing-card[data-blessing="warhorse"],
+.blessing-card[data-blessing="royal_rush"] {
+  --blessing-accent: var(--gold, #FFD23F);
+  --blessing-accent-bg: rgba(255, 210, 63, 0.14);
+  --blessing-accent-border: rgba(255, 210, 63, 0.48);
+}
+
+.blessing-card:hover {
+  border-color: var(--blessing-accent);
+  background: var(--bg-surface-elevated, #1B1D24);
+}
+
+.blessing-card:active {
+  transform: scale(0.975);
+  border-color: var(--blessing-accent);
+}
+
+.blessing-card__icon {
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+  background: var(--blessing-accent-bg);
+  border: 1.5px solid var(--blessing-accent-border);
+  color: var(--blessing-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.blessing-card__icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.blessing-card__body {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.blessing-card__tag {
+  grid-column: 2;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--blessing-accent-bg);
+  border: 1px solid var(--blessing-accent-border);
+  color: var(--blessing-accent);
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, Consolas, monospace);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.blessing-card__title {
+  grid-column: 2;
+  font-size: 14.5px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--white, #FAFCFF);
+  line-height: 1.18;
+}
+
+.blessing-card__desc {
+  grid-column: 2;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(250, 252, 255, 0.78);
+  line-height: 1.32;
+}
+
+.blessings-footer {
+  padding: 9px 14px 12px;
+  border-top: 1px solid var(--border-subtle, #242630);
+  text-align: center;
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, Consolas, monospace);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim, #7C8496);
+  flex-shrink: 0;
+}
+
 /* ==================== KEYFRAMES (TRANSFORM & OPACITY ONLY) ==================== */
 @keyframes trRallyPulse {
   from {
@@ -655,6 +1093,27 @@
   }
   to {
     transform: scale(1.06);
+  }
+}
+
+@keyframes trMeteorReadyPulse {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.07);
+  }
+}
+
+@keyframes trComboPop {
+  0% {
+    transform: scale(0.9);
+  }
+  45% {
+    transform: scale(1.22);
+  }
+  100% {
+    transform: scale(1);
   }
 }
 
@@ -678,7 +1137,7 @@
   }
 }
 
-/* ==================== COMPACT MOBILE TUNING (<= 400px & <= 360px) ==================== */
+/* ==================== COMPACT MOBILE TUNING (<= 400px & <= 375px) ==================== */
 @media (max-width: 400px) {
   .upgrade-name,
   .upgrade-title {
@@ -686,25 +1145,71 @@
   }
 }
 
-@media (max-width: 360px) {
+@media (max-width: 375px) {
   #btn-rally,
   .btn-rally {
-    right: calc(92px + var(--safe-right, 0px));
+    right: calc(94px + var(--safe-right, 0px));
     bottom: calc(18px + var(--inset-bottom, 0px));
-    width: 62px;
-    height: 62px;
-    min-width: 62px;
-    min-height: 62px;
-    border-radius: 17px;
+    width: 58px;
+    height: 58px;
+    min-width: 58px;
+    min-height: 58px;
+    border-radius: 16px;
   }
 
   .rally-icon {
-    width: 21px;
-    height: 21px;
+    width: 20px;
+    height: 20px;
   }
 
   .rally-label {
+    font-size: 8px;
+  }
+
+  #btn-meteor,
+  .btn-meteor {
+    right: calc(158px + var(--safe-right, 0px));
+    bottom: calc(18px + var(--inset-bottom, 0px));
+    width: 58px;
+    height: 58px;
+    min-width: 58px;
+    min-height: 58px;
+    border-radius: 16px;
+  }
+
+  .meteor-icon {
+    width: 19px;
+    height: 19px;
+  }
+
+  .meteor-label {
+    font-size: 7.8px;
+  }
+
+  .meteor-fever-text,
+  .meteor-pct {
     font-size: 8.5px;
+  }
+
+  .blessing-card {
+    grid-template-columns: 44px minmax(0, 1fr);
+    min-height: 76px;
+    padding: 10px 10px 10px 12px;
+    column-gap: 9px;
+  }
+
+  .blessing-card__icon {
+    width: 44px;
+    height: 44px;
+    font-size: 21px;
+  }
+
+  .blessing-card__title {
+    font-size: 13.5px;
+  }
+
+  .blessing-card__desc {
+    font-size: 11.5px;
   }
 
   .upgrade-item,
@@ -735,7 +1240,9 @@
 @media (prefers-reduced-motion: reduce) {
   #btn-rally.is-active,
   #btn-rally.active,
-  .btn-rally.is-active {
+  .btn-rally.is-active,
+  #btn-meteor.is-ready,
+  .btn-meteor.is-ready {
     animation: none !important;
   }
 }

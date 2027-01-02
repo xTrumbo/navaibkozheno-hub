@@ -1,4 +1,4 @@
-// Война за трон (Throne Rush) — Lightweight Pub/Sub Event Bus
+// Война за трон (Throne Rush v2) — Lightweight Pub/Sub Event Bus
 
 export const EVENTS = Object.freeze({
   GAME_START: 'game:start',
@@ -20,9 +20,23 @@ export const EVENTS = Object.freeze({
   KING_HIT: 'king:hit',
   KING_CLEAVE: 'king:cleave',
   KING_WHIRLWIND: 'king:whirlwind',
+  KING_MOUNT: 'king:mount',
   ARROW_FIRE: 'arrow:fire',
   CATAPULT_BOOM: 'catapult:boom',
   ENEMY_KILL: 'enemy:kill',
+  // v2 Events (Blessings, Fever/Meteors, Kegs, Bombers, New Structures, Elemental FX)
+  BLESSING_OFFER: 'blessing:offer',
+  BLESSING_PICK: 'blessing:pick',
+  FEVER_READY: 'fever:ready',
+  SKILL_METEOR: 'skill:meteor',
+  METEOR_IMPACT: 'meteor:impact',
+  INPUT_METEOR: 'input:meteor',
+  KEG_EXPLODE: 'keg:explode',
+  BOMBER_EXPLODE: 'bomber:explode',
+  MINE_DROP: 'mine:drop',
+  TRAP_IGNITE: 'trap:ignite',
+  FROST_HIT: 'frost:hit',
+  LIGHTNING_ARC: 'lightning:arc',
 });
 
 export function createEventBus() {

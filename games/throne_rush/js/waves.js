@@ -1,4 +1,4 @@
-// Война за трон (Throne Rush) — 5-Wave Campaign & Infinite Endless Siege Director
+// Война за трон (Throne Rush v2) — 7-Wave Campaign & Infinite Endless Siege Director
 // Owns ONLY games/throne_rush/js/waves.js.
 
 import { MAP, WAVES, BOSS_TYPES } from './config.js';
@@ -14,7 +14,7 @@ function getWaveConfig(waveNum) {
   if (w <= WAVES.length) {
     return WAVES[w - 1];
   }
-  // Infinite escalating Endless waves beyond Wave 5
+  // Infinite escalating Endless Siege waves beyond Wave 7
   const extra = w - WAVES.length;
   const last = WAVES[WAVES.length - 1];
   const bossKeys = Object.keys(BOSS_TYPES);
@@ -22,26 +22,34 @@ function getWaveConfig(waveNum) {
   return {
     wave: w,
     title: `ВОЛНА ${w} · БЕСКОНЕЧНАЯ ОСАДА`,
-    initialBurst: Math.min(130, last.initialBurst + extra * 10),
-    totalEnemies: Math.min(620, last.totalEnemies + extra * 55),
+    initialBurst: Math.min(130, (last.initialBurst || 110) + extra * 8),
+    totalEnemies: Math.min(640, (last.totalEnemies || 420) + extra * 50),
     maxConcurrent: 420,
-    spawnRate: Math.min(42, last.spawnRate + extra * 3.5),
-    hpScale: Number((last.hpScale * Math.pow(1.18, extra)).toFixed(2)),
-    composition: { raider: 0.44, sprinter: 0.30, brute: 0.26 },
+    spawnRate: Math.min(44, (last.spawnRate || 28) + extra * 3.0),
+    hpScale: Number(((last.hpScale || 1.7) * Math.pow(1.16, extra)).toFixed(2)),
+    composition: { raider: 0.34, sprinter: 0.24, brute: 0.24, bomber: 0.18 },
     bossId,
     bossDelaySec: Math.max(7, 11 - Math.min(3, Math.floor(extra / 2))),
-    clearBonus: last.clearBonus + extra * 12,
+    kegCount: 3,
+    clearBonus: (last.clearBonus || 80) + extra * 14,
     restSec: 3.5,
   };
 }
 
 function pickEnemyType(composition) {
-  const r = Math.random();
-  const raiderP = composition?.raider ?? 0.6;
-  const sprinterP = composition?.sprinter ?? 0.2;
+  const raiderP = Math.max(0, Number(composition?.raider) || 0);
+  const sprinterP = Math.max(0, Number(composition?.sprinter) || 0);
+  const bruteP = Math.max(0, Number(composition?.brute) || 0);
+  const bomberP = Math.max(0, Number(composition?.bomber) || 0);
+  const total = raiderP + sprinterP + bruteP + bomberP;
+
+  if (total <= 0) return 'raider';
+
+  const r = Math.random() * total;
   if (r < raiderP) return 'raider';
   if (r < raiderP + sprinterP) return 'sprinter';
-  return 'brute';
+  if (r < raiderP + sprinterP + bruteP) return 'brute';
+  return 'bomber';
 }
 
 function avoidOutpostLedge(x, z) {
@@ -98,10 +106,18 @@ function pickSpawnPosition(waveNum, bandMode = 'normal') {
   return avoidOutpostLedge(x, z);
 }
 
-export function createWaves({ state, events, horde, towers = null } = {}) {
+export function createWaves({
+  state,
+  events,
+  horde,
+  towers = null,
+  kegs = null,
+  blessings = null,
+} = {}) {
   let active = false;
   let resting = false;
   let waveFinished = false;
+  let waitedForBlessing = false;
   let currentWaveNum = 1;
   let currentCfg = getWaveConfig(1);
   let waveElapsed = 0;
@@ -119,8 +135,8 @@ export function createWaves({ state, events, horde, towers = null } = {}) {
     const desktopCap = 420;
     const hwCap = isMobile ? mobileCap : desktopCap;
     const cfgCap = Number.isFinite(cfg?.maxConcurrent) ? cfg.maxConcurrent : 200;
-    // Allow Wave 5 desktop to hit 400-420 simultaneous red sea while capping mobile at 360!
-    if (!isMobile && cfg.wave >= 5) {
+    // Allow Wave 6-7+ desktop to hit 400-420 simultaneous red sea while strictly capping mobile at 360!
+    if (!isMobile && cfg.wave >= 6) {
       return Math.min(desktopCap, Math.max(cfgCap, 400));
     }
     return Math.min(hwCap, cfgCap);
@@ -142,7 +158,7 @@ export function createWaves({ state, events, horde, towers = null } = {}) {
     if (!horde || typeof horde.spawnBoss !== 'function') return null;
     const targetWave = Math.max(2, Math.floor(Number(waveNumOverride ?? currentWaveNum) || 2));
     bossSpawned = true;
-    // Spawn towering Crimson Boss right in the heart of the red sea below the stairs
+    // Spawn towering Crimson Boss (Tiers 1-4; Tier 4 Emperor handles its own bomber summons in horde.js!)
     const bx = (Math.random() - 0.5) * 3.0;
     const bz = 20.5;
     return horde.spawnBoss(targetWave, bx, bz);
@@ -168,6 +184,7 @@ export function createWaves({ state, events, horde, towers = null } = {}) {
     active = true;
     resting = false;
     waveFinished = false;
+    waitedForBlessing = false;
     waveElapsed = 0;
     restTimer = 0;
     spawnedCount = 0;
@@ -182,12 +199,19 @@ export function createWaves({ state, events, horde, towers = null } = {}) {
     if (state) {
       state.wave = w;
       state.waveRestTimer = 0;
+      state.blessingPending = false;
+      state.blessingChoices = [];
       if (w > (state.bestWave || 1)) {
         state.bestWave = w;
       }
     }
 
-    // Immediate opening burst so action & golden arrows start at t = 0.0–0.1s!
+    // Spawn 2-3 explosive red Powder Kegs across the valley approach!
+    if (kegs && typeof kegs.spawnForWave === 'function') {
+      kegs.spawnForWave(w);
+    }
+
+    // Immediate opening burst so action & golden arrows start at t = 0.0-0.1s!
     const maxConc = getEffectiveMaxConcurrent(currentCfg);
     const liveNow = horde?.getActiveCount?.() || 0;
     const burstTarget = Math.min(
@@ -209,6 +233,7 @@ export function createWaves({ state, events, horde, towers = null } = {}) {
       totalEnemies: currentCfg.totalEnemies,
       hasBoss: Boolean(currentCfg.bossId),
       bossId: currentCfg.bossId,
+      kegCount: currentCfg.kegCount || 2,
     });
 
     return getWaveInfo();
@@ -250,6 +275,7 @@ export function createWaves({ state, events, horde, towers = null } = {}) {
     if (!isEndless && currentWaveNum >= maxWaves) {
       active = false;
       resting = false;
+      waitedForBlessing = false;
       if (state) {
         state.waveRestTimer = 0;
       }
@@ -262,9 +288,24 @@ export function createWaves({ state, events, horde, towers = null } = {}) {
       return;
     }
 
-    // Short 3.5-second breather between waves to vacuum leftover gold & upgrade towers!
+    // Between-wave Roguelike «ДАР КОРОЛЯ» Blessing offer:
+    // Campaign: after Waves 1-6; Endless: every 2 waves (Waves 2, 4, 6, 8...)
+    const shouldOfferBlessing = isEndless
+      ? currentWaveNum % 2 === 0
+      : currentWaveNum >= 1 && currentWaveNum < maxWaves;
+
     resting = true;
     restTimer = Number.isFinite(currentCfg.restSec) ? currentCfg.restSec : 3.5;
+
+    if (shouldOfferBlessing && blessings && typeof blessings.rollChoices === 'function') {
+      const choices = blessings.rollChoices(3);
+      if (Array.isArray(choices) && choices.length > 0) {
+        waitedForBlessing = true;
+        // Brief snappy breather after picking a blessing card
+        restTimer = Math.min(restTimer, 1.6);
+      }
+    }
+
     if (state) {
       state.waveRestTimer = restTimer;
     }
@@ -273,11 +314,18 @@ export function createWaves({ state, events, horde, towers = null } = {}) {
   function update(dt) {
     if (!active) return;
     if (state && state.phase !== 'playing') return;
+    // Pause wave director & countdown cleanly while King's Blessing modal is open
+    if (state && state.blessingPending) return;
+
     const stepDt = clamp(Number(dt) || 0, 0, 0.1);
     if (stepDt <= 0) return;
 
     // 1) Short rest breather between waves
     if (resting) {
+      if (waitedForBlessing) {
+        restTimer = Math.min(restTimer, 1.4);
+        waitedForBlessing = false;
+      }
       restTimer = Math.max(0, restTimer - stepDt);
       if (state) {
         state.waveRestTimer = restTimer;
@@ -302,7 +350,11 @@ export function createWaves({ state, events, horde, towers = null } = {}) {
       const toSpawn = Math.floor(spawnAccum);
       if (toSpawn > 0) {
         spawnAccum -= toSpawn;
-        const allowed = Math.min(toSpawn, currentCfg.totalEnemies - spawnedCount, Math.max(0, maxConc - liveCount));
+        const allowed = Math.min(
+          toSpawn,
+          currentCfg.totalEnemies - spawnedCount,
+          Math.max(0, maxConc - liveCount)
+        );
         for (let i = 0; i < allowed; i += 1) {
           if (spawnOne(currentCfg, 'normal')) {
             liveCount += 1;
@@ -315,7 +367,11 @@ export function createWaves({ state, events, horde, towers = null } = {}) {
         flankSurgeTimer -= stepDt;
         if (flankSurgeTimer <= 0) {
           flankSurgeTimer = 5.5;
-          const surge = Math.min(18, currentCfg.totalEnemies - spawnedCount, Math.max(0, maxConc - liveCount));
+          const surge = Math.min(
+            18,
+            currentCfg.totalEnemies - spawnedCount,
+            Math.max(0, maxConc - liveCount)
+          );
           for (let i = 0; i < surge; i += 1) {
             if (spawnOne(currentCfg, i % 2 === 0 ? 'flank_left' : 'flank_right')) {
               liveCount += 1;
@@ -325,7 +381,7 @@ export function createWaves({ state, events, horde, towers = null } = {}) {
       }
     }
 
-    // 3) Boss arrival timing
+    // 3) Boss arrival timing (Waves 2, 4, 6, 7 & Endless waves)
     if (!bossSpawned && currentCfg.bossId) {
       const progressRatio = spawnedCount / Math.max(1, currentCfg.totalEnemies);
       const timeReady = waveElapsed >= (currentCfg.bossDelaySec || 9);
@@ -360,6 +416,7 @@ export function createWaves({ state, events, horde, towers = null } = {}) {
       totalEnemies: currentCfg.totalEnemies,
       bossSpawned,
       bossId: currentCfg.bossId,
+      kegCount: currentCfg.kegCount || 0,
     };
   }
 
@@ -367,6 +424,7 @@ export function createWaves({ state, events, horde, towers = null } = {}) {
     active = false;
     resting = false;
     waveFinished = false;
+    waitedForBlessing = false;
     currentWaveNum = 1;
     currentCfg = getWaveConfig(1);
     waveElapsed = 0;

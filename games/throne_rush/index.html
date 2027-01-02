@@ -41,7 +41,7 @@
 
           <div id="hud-keep-card" class="hud-keep-card">
             <div class="hud-keep-head">
-              <span id="hud-wave" class="hud-wave">ВОЛНА 1/5</span>
+              <span id="hud-wave" class="hud-wave">ВОЛНА 1/7</span>
               <span id="hud-enemies" class="hud-enemies" title="Врагов на поле">
                 <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                   <path d="M12 2C7 2 3 5.8 3 10.6c0 2.7 1.3 5 3.3 6.5V20a1 1 0 0 0 1 1h9.4a1 1 0 0 0 1-1v-2.9c2-1.5 3.3-3.8 3.3-6.5C21 5.8 17 2 12 2zm-3 10.5a1.8 1.8 0 1 1 0-3.6 1.8 1.8 0 0 1 0 3.6zm6 0a1.8 1.8 0 1 1 0-3.6 1.8 1.8 0 0 1 0 3.6z"></path>
@@ -83,22 +83,31 @@
         </div>
       </div>
 
-      <!-- Second Row: Mode/King Status (left) + Iconic Dark Gold Coin Pill (right) -->
+      <!-- Second Row: Mode/Mount/King Status (left) + Gold Coin Pill & Combo (right) -->
       <div class="hud-subrow">
         <div class="hud-subrow-left">
           <span id="hud-mode-tag" class="hud-mode-tag hidden">БОТ</span>
+          <span id="hud-mount-badge" class="hud-mount-badge hidden" title="Боевой конь Короля">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M19.5 6.5c-.6-1.2-1.8-2-3.2-2.2l-1.3-1.8c-.3-.4-1-.2-1 .3v1.5c-2 .3-3.7 1.4-4.8 3L6 10.6c-.8.8-1 2-.5 3l1.1 2.2-1.4 3.5c-.3.7.2 1.5 1 1.5h2.2c.5 0 .9-.3 1.1-.8l1.2-3h3.2l.8 3c.1.5.6.8 1.1.8h2c.7 0 1.2-.7 1-1.4l-1.1-3.8c1.5-1.1 2.4-2.8 2.4-4.7 0-1.6-.2-3-.6-4.4z"></path>
+            </svg>
+            <span>КОНЬ</span>
+          </span>
           <span id="hud-king-status" class="hud-king-status hidden">КОРОЛЬ ВЕРНЁТСЯ ЧЕРЕЗ 3с</span>
         </div>
 
-        <div id="hud-coin-pill" class="hud-coin-pill" title="Золото">
-          <span class="coin-crown-icon" aria-hidden="true">
-            <svg viewBox="0 0 28 28" fill="none">
-              <circle cx="14" cy="14" r="12.5" fill="#F5A623" stroke="#FFF2A6" stroke-width="1.8"></circle>
-              <circle cx="14" cy="14" r="9.4" fill="#FFD23F"></circle>
-              <path d="M8.5 18.2L9.7 11.2L12.5 13.8L14 9.6L15.5 13.8L18.3 11.2L19.5 18.2Z" fill="#7A4200"></path>
-            </svg>
-          </span>
-          <span id="hud-coins" class="hud-coins-val">18</span>
+        <div class="hud-subrow-right">
+          <div id="hud-coin-pill" class="hud-coin-pill" title="Золото">
+            <span class="coin-crown-icon" aria-hidden="true">
+              <svg viewBox="0 0 28 28" fill="none">
+                <circle cx="14" cy="14" r="12.5" fill="#F5A623" stroke="#FFF2A6" stroke-width="1.8"></circle>
+                <circle cx="14" cy="14" r="9.4" fill="#FFD23F"></circle>
+                <path d="M8.5 18.2L9.7 11.2L12.5 13.8L14 9.6L15.5 13.8L18.3 11.2L19.5 18.2Z" fill="#7A4200"></path>
+              </svg>
+            </span>
+            <span id="hud-coins" class="hud-coins-val">18</span>
+          </div>
+          <div id="hud-combo" class="hud-combo hidden" aria-live="polite">×3!</div>
         </div>
       </div>
 
@@ -135,6 +144,18 @@
           <span class="tutorial-text">ВОДИ ПАЛЬЦЕМ · СОБИРАЙ ЗОЛОТО · СТРОЙ БАШНИ</span>
         </div>
       </div>
+
+      <!-- Bottom-Right Meteor Fever Skill Button («МЕТЕОРЫ!») -->
+      <button id="btn-meteor" class="btn-meteor is-charging" type="button" aria-label="Метеорный дождь">
+        <span id="meteor-fever-fill" class="meteor-fever-fill" style="height: 0%"></span>
+        <span class="meteor-inner">
+          <svg class="meteor-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M18.9 2.6c-.4-.3-1-.2-1.3.2l-5.7 6.8-2.3-.9c-.4-.2-.9 0-1.1.4L4.2 17a4.6 4.6 0 1 0 6.5 2.4l7.8-4.3c.4-.2.6-.7.4-1.1l-.9-2.3 1.2-7.8c.1-.5-.1-1-.3-1.3zM8 19.2a2.2 2.2 0 1 1 0-4.4 2.2 2.2 0 0 1 0 4.4z"></path>
+          </svg>
+          <span class="meteor-label">МЕТЕОРЫ</span>
+        </span>
+        <span id="meteor-pct-text" class="meteor-fever-text meteor-pct">0%</span>
+      </button>
 
       <!-- Bottom-Right Royal Rally Skill Button («ЗА ТРОН!») -->
       <button id="btn-rally" class="btn-rally is-ready" type="button" aria-label="Боевой рог За Трон">
@@ -214,7 +235,7 @@
 
         <p class="game-tagline">
           <span class="tagline-dot" aria-hidden="true"></span>
-          <span>400 врагов · Золото на полу · Башни прямо в бою!</span>
+          <span>7 волн · Боевой конь · Дары · Метеоры!</span>
         </p>
       </div>
 
@@ -260,7 +281,7 @@
           <span id="upgrades-badge-dot" class="upgrades-badge-dot hidden" aria-hidden="true"></span>
         </button>
 
-        <p id="menu-mode-hint" class="menu-footnote">[ 5 ВОЛН ОСАДЫ · ЗАЩИТИ РАТУШУ · СНЕСИ БОССА ]</p>
+        <p id="menu-mode-hint" class="menu-footnote">[ 7 ВОЛН ОСАДЫ · ДАРЫ КОРОЛЯ · КОНЬ · МЕТЕОРЫ ]</p>
       </div>
     </section>
 
@@ -294,6 +315,17 @@
         <footer class="upgrades-footer">
           <span class="upgrades-footer-hint">БОНУСЫ СОХРАНЯЮТСЯ НАВСЕГДА · СИНХРОН С ХАБОМ</span>
         </footer>
+      </div>
+    </section>
+
+    <!-- ==================== KING'S BLESSINGS MODAL («ДАР КОРОЛЯ») ==================== -->
+    <section id="modal-blessings" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="blessings-title">
+      <div class="modal-card blessings-card">
+        <header class="blessings-header">
+          <span class="blessings-kicker">[ МЕЖДУ ВОЛНАМИ · ВЫБЕРИ 1 ИЗ 3 ]</span>
+          <h2 id="blessings-title" class="blessings-title">ДАР КОРОЛЯ</h2>
+        </header>
+        <div id="blessings-grid" class="blessing-grid"></div>
       </div>
     </section>
 
@@ -353,7 +385,7 @@
   <aside class="desktop-hint" aria-hidden="true">
     <span class="desktop-hint-tag">[ VIBE CODE ]</span>
     <span class="desktop-hint-brand">НАВАЙБ<span class="desktop-hint-pill">КОЖЕНО</span></span>
-    <span class="desktop-hint-keys">Мышь / WASD / ←↑↓→ · Space = Вихрь</span>
+    <span class="desktop-hint-keys">WASD / Мышь · Space Вихрь · Q Рог · R Метеоры</span>
   </aside>
 
   <script type="module" src="./js/game.js"></script>

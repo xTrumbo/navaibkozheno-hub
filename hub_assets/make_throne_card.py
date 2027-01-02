@@ -475,37 +475,41 @@ def crop_fill(img: Image.Image, crop_box: tuple[int, int, int, int], target_w: i
 
 
 DEFAULT_LIVE_SHOT_DIRS = [
-    Path(r"C:\Users\Macko\.gemini\antigravity\brain\547ca016-bbd0-4ff8-b0f4-dbd6b98ba517"),
     Path(r"C:\Users\Macko\.gemini\antigravity\brain\c6dd1a99-54b7-4cc5-8794-97dcee015218"),
+    Path(r"C:\Users\Macko\.gemini\antigravity\brain\547ca016-bbd0-4ff8-b0f4-dbd6b98ba517"),
 ]
 
 
 def build_card_from_live_shots(
     shot1_path: Path,
     shot2_path: Path,
-    crop1_y: tuple[float, float] = (0.135, 0.700),
-    crop2_y: tuple[float, float] = (0.310, 0.872),
+    crop1_y: tuple[float, float] = (0.145, 0.705),
+    crop2_y: tuple[float, float] = (0.310, 0.875),
 ) -> Path:
     """
-    Composite 2 live 3D Throne Rush screenshots into an angled diagonal Acid-Lime (#C6FF2E)
+    Composite 2 live 3D Throne Rush v2 screenshots into an angled diagonal Acid-Lime (#C6FF2E)
     split showcase card (960x540), matching card_bridge_rush.png's visual language.
-    Default vertical crops isolate pure 3D gameplay with zero top/bottom mobile HUD chrome:
-      - shot1 (left):  Keep + King + 25/35 pads + stairs + red horde (y = 13.5%..70.0%)
-      - shot2 (right): Built barricade/towers + БУМ! catapult blast + Crimson Ogre-Cleaver Boss (y = 31.0%..87.2%)
+    Default crops isolate pure 3D gameplay with zero HUD chrome and zero floating text clutter:
+      - shot1 (left):  Keep w/ crown & smoke + Warhorse King on Royal Mosaic + Gold Mine + Oil Trap flames + scarlet sea
+      - shot2 (right): Wave 7 sunset siege + falling Meteor + Colossal Tier 4 Emperor w/ twin cleavers + Frost ring + 3x3 tower
     """
     S = SCALE
     im1 = ImageEnhance.Color(ImageEnhance.Contrast(Image.open(shot1_path).convert("RGB")).enhance(1.06)).enhance(1.08)
     im2 = ImageEnhance.Color(ImageEnhance.Contrast(Image.open(shot2_path).convert("RGB")).enhance(1.07)).enhance(1.08)
 
-    def make_box(im: Image.Image, y_range: tuple[float, float]) -> tuple[int, int, int, int]:
+    def make_box(
+        im: Image.Image,
+        y_range: tuple[float, float],
+        x_range: tuple[float, float] = (0.0, 1.0),
+    ) -> tuple[int, int, int, int]:
         iw, ih = im.size
         if ih > iw:
-            return (0, int(ih * y_range[0]), iw, int(ih * y_range[1]))
+            return (int(iw * x_range[0]), int(ih * y_range[0]), int(iw * x_range[1]), int(ih * y_range[1]))
         return (0, int(ih * 0.06), iw, ih)
 
     pane_w = int(W * 0.56)
-    left_img = crop_fill(im1, make_box(im1, crop1_y), pane_w, H).convert("RGBA")
-    right_img = crop_fill(im2, make_box(im2, crop2_y), pane_w, H).convert("RGBA")
+    left_img = crop_fill(im1, make_box(im1, crop1_y, (0.0, 0.96)), pane_w, H).convert("RGBA")
+    right_img = crop_fill(im2, make_box(im2, crop2_y, (0.0, 1.0)), pane_w, H).convert("RGBA")
 
     left_full = Image.new("RGBA", (W, H), (*BG_DARK, 255))
     left_full.paste(left_img, (0, 0))
@@ -895,11 +899,16 @@ def build_card_throne_vector() -> Path:
 
 
 def find_default_live_shots() -> tuple[Path, Path] | None:
+    pairs = [
+        ("throne_v2_02_warhorse_elements.png", "throne_v2_04_wave7_emperor_meteors.png"),
+        ("throne_v2_01_start.png", "throne_v2_02_warhorse_meteor_boss.png"),
+        ("throne_01_start_siege.png", "throne_02_boss_horde.png"),
+    ]
     for d in DEFAULT_LIVE_SHOT_DIRS:
-        s1 = d / "throne_01_start_siege.png"
-        s2 = d / "throne_02_boss_horde.png"
-        if s1.is_file() and s2.is_file():
-            return (s1, s2)
+        for n1, n2 in pairs:
+            s1, s2 = d / n1, d / n2
+            if s1.is_file() and s2.is_file():
+                return (s1, s2)
     return None
 
 

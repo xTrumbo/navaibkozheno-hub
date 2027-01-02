@@ -26,16 +26,33 @@ const KEEP_X = MAP?.keep?.x ?? -5.5;
 const KEEP_Z = MAP?.keep?.z ?? -7.5;
 const KEEP_AVOID_R = (MAP?.keep?.radius ?? 2.8) + 0.95;
 
-// Build priority order for smart ?demo=1 autopilot: 25 -> 35 -> 45 -> 55 -> 60 -> upgrades
+// Build priority order for smart ?demo=1 autopilot (v2):
+// 25 Left Tower -> 30 Gold Mine -> 35 Barricade -> 40 Oil Trap -> 45 Catapult -> 50 Frost Tower -> 55 Barracks -> 60 Keep -> upgrades
 const DEMO_BUILD_ORDER = [
   'pad_left_stairs',
+  'pad_gold_mine',
   'pad_barricade',
+  'pad_oil_trap',
   'pad_catapult',
+  'pad_frost_tower',
   'pad_barracks',
   'pad_keep',
   'tower_right_stairs',
   'tower_outpost',
 ];
+
+// Roguelite "Дар Короля" priority ranking for ?demo=1 auto-picker (after 0.6s pause)
+const DEMO_BLESSING_PRIORITY = [
+  'warhorse',
+  'chain_lightning',
+  'fire_arrows',
+  'mega_boulders',
+  'frost_whirlwind',
+  'champion_knights',
+  'gold_magnet',
+  'royal_rush',
+];
+const DEMO_BLESSING_DELAY_SEC = 0.6;
 
 // Layout-independent keyboard bindings (EN + RU layouts!)
 const UP_CODES = new Set(['KeyW', 'ArrowUp']);
@@ -44,6 +61,7 @@ const LEFT_CODES = new Set(['KeyA', 'ArrowLeft']);
 const RIGHT_CODES = new Set(['KeyD', 'ArrowRight']);
 const WHIRLWIND_CODES = new Set(['Space', 'KeyE']);
 const RALLY_CODES = new Set(['KeyQ']);
+const METEOR_CODES = new Set(['KeyR']);
 
 const UP_KEYS = new Set(['w', 'W', 'ArrowUp', 'ц', 'Ц']);
 const DOWN_KEYS = new Set(['s', 'S', 'ArrowDown', 'ы', 'Ы']);
@@ -51,6 +69,7 @@ const LEFT_KEYS = new Set(['a', 'A', 'ArrowLeft', 'ф', 'Ф']);
 const RIGHT_KEYS = new Set(['d', 'D', 'ArrowRight', 'в', 'В']);
 const WHIRLWIND_KEYS = new Set([' ', 'e', 'E', 'у', 'У']);
 const RALLY_KEYS = new Set(['q', 'Q', 'й', 'Й']);
+const METEOR_KEYS = new Set(['r', 'R', 'к', 'К']);
 
 function clamp(v, min, max) {
   if (!Number.isFinite(v)) return min;
@@ -67,7 +86,7 @@ function isInteractiveTarget(target) {
   if (!target || typeof target.closest !== 'function') return false;
   return Boolean(
     target.closest(
-      'button, a, input, select, textarea, label, [role="button"], [data-ui-interactive], .hud-actions, .modal-card, .menu-card, .result-card'
+      'button, a, input, select, textarea, label, [role="button"], [data-ui-interactive], .hud-actions, .modal-card, .menu-card, .result-card, .blessing-card, #modal-blessings'
     )
   );
 }
@@ -348,14 +367,20 @@ export function createInput({ canvasEl, domElement, state, events, camera: initC
   let aiTime = 0;
   let aiWhirlwindEmitCd = 0;
   let aiRallyEmitCd = 6.0;
+  let aiMeteorEmitCd = 0;
+  let demoBlessingTimer = 0;
+  let demoBlessingStartMs = 0;
+  let demoBlessingPickCd = 0;
   let adBotBailTimer = 0;
   let adBotBailTargetX = 3.5;
   let adBotBailTargetZ = -4.0;
   let adBotTeasePhase = 0;
   let adBotWhiffCd = 5.5;
   let demoLockedPadId = null;
+  let demoLockedPadLevel = -1;
 
   function isPlayablePhase() {
+    if (state?.blessingPending) return false;
     if (!state || state.phase === undefined || state.phase === null) return true;
     return state.phase === 'playing';
   }
@@ -573,7 +598,7 @@ export function createInput({ canvasEl, domElement, state, events, camera: initC
     }
   }
 
-  // ---- Keyboard Controls (WASD / Arrows + Space/E Whirlwind + Q Battle Horn) ----
+  // ---- Keyboard Controls (WASD / Arrows + Space/E Whirlwind + Q Battle Horn + R Meteor Rain) ----
   function onKeyDown(e) {
     if (disposed || isEditableElement(e.target)) return;
 
@@ -586,6 +611,7 @@ export function createInput({ canvasEl, domElement, state, events, camera: initC
     const isRight = RIGHT_CODES.has(code) || RIGHT_KEYS.has(key);
     const isWhirlwind = WHIRLWIND_CODES.has(code) || WHIRLWIND_KEYS.has(key);
     const isRally = RALLY_CODES.has(code) || RALLY_KEYS.has(key);
+    const isMeteor = METEOR_CODES.has(code) || METEOR_KEYS.has(key);
 
     if (isPlayablePhase() && (code.startsWith('Arrow') || code === 'Space' || key === ' ')) {
       e.preventDefault();
@@ -601,6 +627,8 @@ export function createInput({ canvasEl, domElement, state, events, camera: initC
         events?.emit?.('input:whirlwind');
       } else if (isRally) {
         events?.emit?.('input:rally');
+      } else if (isMeteor) {
+        events?.emit?.('input:meteor');
       }
     }
   }
@@ -682,21 +710,22 @@ export function createInput({ canvasEl, domElement, state, events, camera: initC
     const kingInValley = kz > STAIR_BOT_Z - 0.4;
     const targetOnPlateau = tz < STAIR_TOP_Z + 0.7;
     const targetInValley = tz > STAIR_BOT_Z - 0.5;
+    const targetOnStairs = !targetOnPlateau && !targetInValley;
 
-    // Route through central stone staircase when crossing elevation levels
-    if (kingOnPlateau && targetInValley) {
+    // Route through central stone staircase when crossing elevation levels (or targeting pad_oil_trap on stairs)
+    if (kingOnPlateau && (targetInValley || targetOnStairs)) {
       if (Math.abs(kx) > STAIR_SAFE_HALF_W) {
         wx = clamp(tx, -STAIR_SAFE_HALF_W * 0.7, STAIR_SAFE_HALF_W * 0.7);
         wz = STAIR_TOP_Z - 0.35;
-      } else {
+      } else if (targetInValley) {
         wx = clamp(tx, -STAIR_SAFE_HALF_W * 0.85, STAIR_SAFE_HALF_W * 0.85);
         wz = STAIR_BOT_Z + 0.8;
       }
-    } else if (kingInValley && targetOnPlateau) {
+    } else if (kingInValley && (targetOnPlateau || targetOnStairs)) {
       if (Math.abs(kx) > STAIR_SAFE_HALF_W) {
         wx = clamp(tx, -STAIR_SAFE_HALF_W * 0.7, STAIR_SAFE_HALF_W * 0.7);
         wz = STAIR_BOT_Z + 0.55;
-      } else {
+      } else if (targetOnPlateau) {
         wx = clamp(tx, -STAIR_SAFE_HALF_W * 0.85, STAIR_SAFE_HALF_W * 0.85);
         wz = STAIR_TOP_Z - 0.65;
       }
@@ -758,6 +787,7 @@ export function createInput({ canvasEl, domElement, state, events, camera: initC
     const coins = resolveArray(coinSource, ['getActive', 'getCoins', 'getAll']);
     const hordeSource = c.horde || c.enemies || null;
     const enemies = resolveArray(hordeSource, ['getActive', 'getEnemies', 'getAll']);
+    const kegs = resolveArray(c.kegs, ['getActiveKegs', 'getActive', 'getAll']);
 
     let boss = null;
     if (c.boss) {
@@ -773,7 +803,172 @@ export function createInput({ canvasEl, domElement, state, events, camera: initC
       boss = null;
     }
 
-    return { kingPos, pads, coins, coinSource, enemies, boss, horde: hordeSource };
+    return { kingPos, pads, coins, coinSource, enemies, boss, horde: hordeSource, kegs };
+  }
+
+  /**
+   * Auto-picks the best offered Roguelite Blessing card in ?demo=1 after a 0.6s showcase pause.
+   * Priority: warhorse -> chain_lightning -> fire_arrows -> mega_boulders -> rest.
+   */
+  function handleDemoBlessingAutoPick(safeDt, ctx) {
+    if (demoBlessingPickCd > 0) {
+      demoBlessingPickCd = Math.max(0, demoBlessingPickCd - (safeDt > 0 ? safeDt : 0.016));
+    }
+
+    const pending = Boolean(
+      state?.blessingPending ||
+      (ctx && ctx.blessingPending)
+    );
+    if (!isDemo() || !pending) {
+      demoBlessingTimer = 0;
+      demoBlessingStartMs = 0;
+      return false;
+    }
+
+    if (demoBlessingStartMs === 0) {
+      demoBlessingStartMs = nowMs();
+    }
+    demoBlessingTimer += safeDt;
+
+    const wallElapsedSec = (nowMs() - demoBlessingStartMs) / 1000;
+    const readyBySim = demoBlessingTimer >= DEMO_BLESSING_DELAY_SEC;
+    const readyByWall = safeDt === 0 && wallElapsedSec >= DEMO_BLESSING_DELAY_SEC;
+
+    if ((readyBySim || readyByWall) && demoBlessingPickCd <= 0) {
+      const rawChoices =
+        (Array.isArray(state?.blessingChoices) && state.blessingChoices.length > 0 && state.blessingChoices) ||
+        (Array.isArray(ctx?.blessingChoices) && ctx.blessingChoices.length > 0 && ctx.blessingChoices) ||
+        (typeof ctx?.blessings?.getChoices === 'function' ? ctx.blessings.getChoices() : null) ||
+        [];
+
+      const choiceIds = rawChoices
+        .map((c) => (typeof c === 'string' ? c : c && c.id))
+        .filter((id) => typeof id === 'string' && id.length > 0);
+
+      let bestId = choiceIds[0] || null;
+      if (choiceIds.length > 0) {
+        for (let i = 0; i < DEMO_BLESSING_PRIORITY.length; i += 1) {
+          const pref = DEMO_BLESSING_PRIORITY[i];
+          if (choiceIds.includes(pref)) {
+            bestId = pref;
+            break;
+          }
+        }
+      }
+
+      if (bestId) {
+        demoBlessingTimer = 0;
+        demoBlessingStartMs = 0;
+        demoBlessingPickCd = 0.25;
+        if (typeof ctx?.onPickBlessing === 'function') {
+          ctx.onPickBlessing(bestId);
+        } else if (typeof ctx?.blessings?.pick === 'function') {
+          ctx.blessings.pick(bestId);
+        } else {
+          events?.emit?.('blessing:pick', { id: bestId });
+        }
+      }
+    }
+
+    return true;
+  }
+
+  /**
+   * Finds a nearby explosive Powder Keg (with enemies near it) or live Goblin Bomber
+   * so ?demo=1 can opportunistically steer in to trigger chain explosions!
+   */
+  function findNearbyExplosiveTarget(kx, kz, kegs, enemies, horde) {
+    // 1) Active powder kegs within reach when enemies are clustered nearby (or right next to King)
+    let bestKeg = null;
+    let bestKegDist = 8.8;
+    for (let i = 0; i < kegs.length; i += 1) {
+      const k = kegs[i];
+      if (!k || k.active === false || k.exploded || k.detonated) continue;
+      const kp = getPosXZ(k);
+      if (!kp || kp.z > 16.5) continue;
+      const dist = Math.hypot(kp.x - kx, kp.z - kz);
+      if (dist > bestKegDist) continue;
+
+      let hasCrowdNearKeg = false;
+      if (horde && typeof horde.getDensestCluster === 'function') {
+        try {
+          const cl = horde.getDensestCluster(kp.x, kp.z, 4.8);
+          if (cl && (cl.count || 0) >= 3) hasCrowdNearKeg = true;
+        } catch {
+          // ignore
+        }
+      }
+      if (!hasCrowdNearKeg && horde && typeof horde.getNearestTarget === 'function') {
+        try {
+          const near = horde.getNearestTarget(kp.x, kp.z, 4.5);
+          if (near) hasCrowdNearKeg = true;
+        } catch {
+          // ignore
+        }
+      }
+      if (!hasCrowdNearKeg && enemies.length > 0) {
+        for (let j = 0; j < enemies.length; j += 1) {
+          const en = enemies[j];
+          if (!en || en.active === false || en.alive === false || en.dead) continue;
+          const ep = getPosXZ(en);
+          if (ep && Math.hypot(ep.x - kp.x, ep.z - kp.z) <= 4.6) {
+            hasCrowdNearKeg = true;
+            break;
+          }
+        }
+      }
+
+      if (hasCrowdNearKeg) {
+        bestKegDist = dist;
+        bestKeg = { x: kp.x, z: kp.z, stopDist: 1.65 };
+      }
+    }
+    if (bestKeg) return bestKeg;
+
+    // 2) Live Goblin Bomber nearby (sniping it detonates 8-12 surrounding enemies!)
+    if (horde && typeof horde.getNearestTarget === 'function') {
+      try {
+        const nearest = horde.getNearestTarget(kx, kz, 7.5);
+        if (nearest && nearest.type === 'bomber' && Number.isFinite(nearest.x) && Number.isFinite(nearest.z) && nearest.z <= 14.5) {
+          return { x: nearest.x, z: nearest.z, stopDist: 1.8 };
+        }
+      } catch {
+        // ignore
+      }
+    }
+    if (horde && typeof horde.getBombers === 'function') {
+      try {
+        const bombers = horde.getBombers();
+        if (Array.isArray(bombers)) {
+          let bestB = null;
+          let bestBDist = 8.0;
+          for (let i = 0; i < bombers.length; i += 1) {
+            const b = bombers[i];
+            const bp = getPosXZ(b);
+            if (!bp || bp.z > 14.5) continue;
+            const d = Math.hypot(bp.x - kx, bp.z - kz);
+            if (d < bestBDist) {
+              bestBDist = d;
+              bestB = { x: bp.x, z: bp.z, stopDist: 1.8 };
+            }
+          }
+          if (bestB) return bestB;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    for (let i = 0; i < enemies.length; i += 1) {
+      const en = enemies[i];
+      if (!en || en.active === false || en.alive === false || en.dead || en.type !== 'bomber') continue;
+      const ep = getPosXZ(en);
+      if (!ep || ep.z > 14.5) continue;
+      if (Math.hypot(ep.x - kx, ep.z - kz) <= 7.8) {
+        return { x: ep.x, z: ep.z, stopDist: 1.8 };
+      }
+    }
+
+    return null;
   }
 
   function findBestCoinTarget(kx, kz, coins, coinSource, maxZ = 16.5) {
@@ -922,8 +1117,9 @@ export function createInput({ canvasEl, domElement, state, events, camera: initC
     aiTime += dt;
     if (aiWhirlwindEmitCd > 0) aiWhirlwindEmitCd -= dt;
     if (aiRallyEmitCd > 0) aiRallyEmitCd -= dt;
+    if (aiMeteorEmitCd > 0) aiMeteorEmitCd -= dt;
 
-    const { kingPos, pads, coins, coinSource, enemies, boss, horde } = extractContextData(ctx);
+    const { kingPos, pads, coins, coinSource, enemies, boss, horde, kegs } = extractContextData(ctx);
     const kx = kingPos.x;
     const kz = kingPos.z;
     const currentCoins = Number.isFinite(state?.coins) ? state.coins : 0;
@@ -936,8 +1132,23 @@ export function createInput({ canvasEl, domElement, state, events, camera: initC
       events?.emit?.('input:whirlwind');
     }
 
+    // Drop Meteor Rain whenever Throne Fever hits 100% and a crowd or Boss is on the field!
+    const liveEnemyCount = Math.max(
+      Number(state?.enemyCount) || 0,
+      typeof horde?.getActiveCount === 'function' ? Number(horde.getActiveCount()) || 0 : enemies.length
+    );
+    if (
+      (Number(state?.fever) || 0) >= 100 &&
+      !state?.meteorActive &&
+      aiMeteorEmitCd <= 0 &&
+      (liveEnemyCount >= 8 || state?.bossActive || nearCount >= 4)
+    ) {
+      aiMeteorEmitCd = 2.0;
+      events?.emit?.('input:meteor');
+    }
+
     // Blow Battle Horn during intense waves or Boss fights
-    if ((state?.bossActive || (state?.wave ?? 1) >= 2) && (nearCount >= 7 || (state?.enemyCount ?? 0) >= 35) && aiRallyEmitCd <= 0) {
+    if ((state?.bossActive || (state?.wave ?? 1) >= 2) && (nearCount >= 7 || liveEnemyCount >= 35) && aiRallyEmitCd <= 0) {
       aiRallyEmitCd = 15.0;
       events?.emit?.('input:rally');
     }
@@ -959,16 +1170,25 @@ export function createInput({ canvasEl, domElement, state, events, camera: initC
     // 4) Pick next build/upgrade pad in iconic order: 25 -> 35 -> 45 -> 55 -> 60 -> upgrades!
     let chosenPad = null;
 
-    // If currently pouring coins into a pad and still have coins, finish it cleanly
+    // If currently pouring coins into a pad at the same stage and still have coins, finish this stage cleanly
     if (demoLockedPadId) {
       const locked = pads.find((p) => p && p.id === demoLockedPadId);
-      if (locked && isPadBuildableOrUpgradeable(locked) && currentCoins > 0) {
+      const lockedLevel = locked ? (Number(locked.level) || 0) : -1;
+      if (
+        locked &&
+        lockedLevel === demoLockedPadLevel &&
+        isPadBuildableOrUpgradeable(locked) &&
+        currentCoins > 0
+      ) {
         const rem = getPadRemaining(locked);
         if (currentCoins >= rem || (Number(locked.paid) || 0) > 0) {
           chosenPad = locked;
         }
       }
-      if (!chosenPad) demoLockedPadId = null;
+      if (!chosenPad) {
+        demoLockedPadId = null;
+        demoLockedPadLevel = -1;
+      }
     }
 
     if (!chosenPad && currentCoins > 0) {
@@ -1006,13 +1226,20 @@ export function createInput({ canvasEl, domElement, state, events, camera: initC
 
     if (chosenPad) {
       demoLockedPadId = chosenPad.id;
+      demoLockedPadLevel = Number(chosenPad.level) || 0;
       const px = Number.isFinite(chosenPad.x) ? chosenPad.x : 0;
       const pz = Number.isFinite(chosenPad.z) ? chosenPad.z : 0;
       // Stand dead-center inside pad trigger radius while coins stream in!
       return steerTowardWorld(kx, kz, px, pz, 0.55);
     }
 
-    // 5) Vacuum golden coins near the staircase & valley!
+    // 5) Opportunistically detonate nearby Powder Kegs or Goblin Bombers for massive chain blasts!
+    const explosiveTarget = findNearbyExplosiveTarget(kx, kz, kegs, enemies, horde);
+    if (explosiveTarget) {
+      return steerTowardWorld(kx, kz, explosiveTarget.x, explosiveTarget.z, explosiveTarget.stopDist);
+    }
+
+    // 6) Vacuum golden coins near the staircase, Gold Mine & valley!
     const bestCoin = findBestCoinTarget(kx, kz, coins, coinSource, 16.5);
     if (bestCoin) {
       return steerTowardWorld(kx, kz, bestCoin.x, bestCoin.z, 0.6);
@@ -1151,7 +1378,22 @@ export function createInput({ canvasEl, domElement, state, events, camera: initC
       updateCameraBasis(ctx.camera);
     }
 
-    if (disposed || !isPlayablePhase()) {
+    if (disposed) {
+      outVec.dx = 0;
+      outVec.dz = 0;
+      syncJoystickVisual();
+      return outVec;
+    }
+
+    // Auto-pick best Roguelite Blessing card in ?demo=1 (runs even while battle is paused on #modal-blessings!)
+    if (handleDemoBlessingAutoPick(safeDt, ctx)) {
+      outVec.dx = 0;
+      outVec.dz = 0;
+      syncJoystickVisual();
+      return outVec;
+    }
+
+    if (!isPlayablePhase()) {
       outVec.dx = 0;
       outVec.dz = 0;
       syncJoystickVisual();
@@ -1216,10 +1458,15 @@ export function createInput({ canvasEl, domElement, state, events, camera: initC
     aiTime = 0;
     aiWhirlwindEmitCd = 0;
     aiRallyEmitCd = 6.0;
+    aiMeteorEmitCd = 0;
+    demoBlessingTimer = 0;
+    demoBlessingStartMs = 0;
+    demoBlessingPickCd = 0;
     adBotBailTimer = 0;
     adBotTeasePhase = 0;
     adBotWhiffCd = 5.5;
     demoLockedPadId = null;
+    demoLockedPadLevel = -1;
     suppressedStateAdBot = false;
   }
 

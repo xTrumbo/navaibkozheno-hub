@@ -20,7 +20,7 @@ const DRUM_GAIN_DUCKED = 0.045;
 const DRUM_FILTER_OPEN = 11000;
 const DRUM_FILTER_DUCKED = 480;
 
-const MAX_ACTIVE_VOICES = 36;
+const MAX_ACTIVE_VOICES = 44;
 const MIN_ARROW_INTERVAL_SEC = 0.055; // Strict >= 55ms arrow throttle
 const COIN_STREAK_RESET_SEC = 0.45; // Reset ASMR coin chime climb after 0.45s silence
 
@@ -98,7 +98,7 @@ export function createAudio({ state = null, events = null } = {}) {
 
   // Rate limiting & streak trackers
   const lastPlayed = Object.create(null);
-  let activeVoices = 0;
+  const sfxVoiceEnds = new Float64Array(MAX_ACTIVE_VOICES);
   let coinStreak = 0;
   let lastCoinAt = -10;
   let padTickStreak = 0;
@@ -237,13 +237,15 @@ export function createAudio({ state = null, events = null } = {}) {
     return true;
   }
 
-  function trackVoice(node, bus = 'sfx') {
-    if (bus === 'sfx') {
-      activeVoices++;
-      node.onended = () => {
-        activeVoices = Math.max(0, activeVoices - 1);
-      };
+  function claimSfxVoice(endTime) {
+    const now = ctx ? ctx.currentTime : 0;
+    for (let i = 0; i < MAX_ACTIVE_VOICES; i++) {
+      if (sfxVoiceEnds[i] <= now) {
+        sfxVoiceEnds[i] = endTime;
+        return true;
+      }
     }
+    return false;
   }
 
   function duckDrums(durationSec = 0.65) {
@@ -277,12 +279,12 @@ export function createAudio({ state = null, events = null } = {}) {
     bus = 'sfx',
   }) {
     if (!ctx || disposed) return;
-    if (bus === 'sfx' && activeVoices >= MAX_ACTIVE_VOICES) return;
 
     const t0 = Math.max(ctx.currentTime, startTime ?? ctx.currentTime);
     const dur = Math.max(0.015, duration);
     const att = clamp(attack, 0.001, dur * 0.6);
     const tEnd = t0 + dur;
+    if (bus === 'sfx' && !claimSfxVoice(tEnd + 0.015)) return;
 
     const osc = ctx.createOscillator();
     osc.type = type;
@@ -322,7 +324,6 @@ export function createAudio({ state = null, events = null } = {}) {
     }
 
     amp.connect(target);
-    trackVoice(osc, bus);
     osc.start(t0);
     osc.stop(tEnd + 0.015);
   }
@@ -340,7 +341,6 @@ export function createAudio({ state = null, events = null } = {}) {
     bus = 'sfx',
   }) {
     if (!ctx || disposed) return;
-    if (bus === 'sfx' && activeVoices >= MAX_ACTIVE_VOICES) return;
     const buffer = color === 'pink' ? pinkNoiseBuffer : whiteNoiseBuffer;
     if (!buffer) return;
 
@@ -348,6 +348,7 @@ export function createAudio({ state = null, events = null } = {}) {
     const dur = Math.max(0.012, duration);
     const att = clamp(attack, 0.001, dur * 0.6);
     const tEnd = t0 + dur;
+    if (bus === 'sfx' && !claimSfxVoice(tEnd + 0.02)) return;
 
     const src = ctx.createBufferSource();
     src.buffer = buffer;
@@ -377,7 +378,6 @@ export function createAudio({ state = null, events = null } = {}) {
     }
 
     amp.connect(target);
-    trackVoice(src, bus);
     src.start(t0, offset, dur + 0.02);
   }
 
@@ -1219,6 +1219,628 @@ export function createAudio({ state = null, events = null } = {}) {
     return true;
   }
 
+  // ---- v2 Mega-Update SFX Synthesizers ----
+
+  function synthKegExplode(isBomber = false) {
+    const bucket = isBomber ? 'bomber:explode' : 'keg:explode';
+    if (!canTrigger(bucket, 0.075)) return false;
+
+    const t = ctx.currentTime;
+    const p = jitter(0.06);
+
+    // Fat black-powder sub detonation
+    playTone({
+      type: 'sine',
+      startFreq: (isBomber ? 168 : 152) * p,
+      endFreq: 26,
+      startTime: t,
+      attack: 0.002,
+      duration: isBomber ? 0.44 : 0.5,
+      gain: isBomber ? 0.5 : 0.56,
+    });
+    // Wooden barrel stave shatter punch
+    playTone({
+      type: 'triangle',
+      startFreq: 420 * p,
+      endFreq: 95,
+      startTime: t,
+      attack: 0.002,
+      duration: 0.068,
+      gain: 0.27,
+    });
+    playNoise({
+      color: 'white',
+      startTime: t,
+      attack: 0.0015,
+      duration: 0.095,
+      gain: 0.28,
+      filterType: 'bandpass',
+      filterFreq: 2450 * p,
+      filterEndFreq: 620,
+      filterQ: 1.15,
+    });
+    // Roaring gunpowder blast
+    playNoise({
+      color: 'pink',
+      startTime: t,
+      attack: 0.003,
+      duration: isBomber ? 0.44 : 0.52,
+      gain: 0.42,
+      filterType: 'lowpass',
+      filterFreq: 2800,
+      filterEndFreq: 140,
+      filterQ: 1.15,
+    });
+    // Secondary debris ember crack
+    playNoise({
+      color: 'white',
+      startTime: t + 0.055,
+      attack: 0.002,
+      duration: 0.09,
+      gain: 0.16,
+      filterType: 'bandpass',
+      filterFreq: 1800,
+      filterEndFreq: 520,
+      filterQ: 1.3,
+    });
+    return true;
+  }
+
+  function synthSkillMeteor() {
+    if (!canTrigger('skill:meteor', 0.2)) return false;
+
+    const t = ctx.currentTime;
+    duckDrums(0.95);
+
+    // Fiery summoning horn flare (D4 -> A4 -> D5)
+    [293.66, 440.0, 587.33].forEach((f, i) => {
+      playTone({
+        type: 'sawtooth',
+        startFreq: f,
+        startTime: t + i * 0.04,
+        attack: 0.01,
+        duration: 0.26,
+        gain: 0.13,
+        filterType: 'lowpass',
+        filterFreq: 2600,
+        filterEndFreq: 900,
+      });
+    });
+
+    // Dramatic whistling meteor plummet from the sky!
+    playTone({
+      type: 'sine',
+      startFreq: 1960,
+      midFreq: 860,
+      midAt: 0.45,
+      endFreq: 310,
+      startTime: t + 0.04,
+      attack: 0.04,
+      duration: 0.56,
+      gain: 0.19,
+    });
+    playTone({
+      type: 'triangle',
+      startFreq: 1420,
+      endFreq: 240,
+      startTime: t + 0.05,
+      attack: 0.05,
+      duration: 0.54,
+      gain: 0.12,
+      filterType: 'bandpass',
+      filterFreq: 1800,
+      filterEndFreq: 460,
+      filterQ: 2.0,
+    });
+    // Roaring atmospheric fire trail
+    playNoise({
+      color: 'pink',
+      startTime: t + 0.03,
+      attack: 0.05,
+      duration: 0.58,
+      gain: 0.25,
+      filterType: 'bandpass',
+      filterFreq: 2300,
+      filterEndFreq: 480,
+      filterQ: 2.4,
+    });
+    playNoise({
+      color: 'white',
+      startTime: t + 0.08,
+      attack: 0.02,
+      duration: 0.28,
+      gain: 0.09,
+      filterType: 'highpass',
+      filterFreq: 3600,
+    });
+    return true;
+  }
+
+  function synthMeteorImpact() {
+    if (!canTrigger('meteor:impact', 0.085)) return false;
+
+    const t = ctx.currentTime;
+    const p = jitter(0.055);
+    duckDrums(0.85);
+
+    // Colossal deep sub-bass seismic cataclysm!
+    playTone({
+      type: 'sine',
+      startFreq: 134 * p,
+      endFreq: 22,
+      startTime: t,
+      attack: 0.003,
+      duration: 0.7,
+      gain: 0.58,
+    });
+    playTone({
+      type: 'triangle',
+      startFreq: 235 * p,
+      endFreq: 42,
+      startTime: t,
+      attack: 0.002,
+      duration: 0.26,
+      gain: 0.3,
+    });
+    // Molten crater shockwave roar
+    playNoise({
+      color: 'pink',
+      startTime: t,
+      attack: 0.003,
+      duration: 0.72,
+      gain: 0.44,
+      filterType: 'lowpass',
+      filterFreq: 3200,
+      filterEndFreq: 120,
+      filterQ: 1.25,
+    });
+    // Shattering magma rock crackle
+    playNoise({
+      color: 'white',
+      startTime: t + 0.015,
+      attack: 0.002,
+      duration: 0.22,
+      gain: 0.24,
+      filterType: 'bandpass',
+      filterFreq: 2600 * p,
+      filterEndFreq: 540,
+      filterQ: 1.1,
+    });
+    playNoise({
+      color: 'white',
+      startTime: t + 0.065,
+      attack: 0.01,
+      duration: 0.18,
+      gain: 0.1,
+      filterType: 'highpass',
+      filterFreq: 4200,
+    });
+    return true;
+  }
+
+  function synthFrostHit() {
+    if (!canTrigger('frost:hit', 0.065)) return false;
+
+    const t = ctx.currentTime;
+    const p = jitter(0.06);
+
+    // Sparkling crystalline ice-freeze bell chime
+    const crystals = [
+      { f: 1975.53 * p, at: 0.0, dur: 0.15, g: 0.14 },
+      { f: 2349.32 * p, at: 0.014, dur: 0.17, g: 0.115 },
+      { f: 2959.96 * p, at: 0.028, dur: 0.14, g: 0.08 },
+    ];
+    crystals.forEach((c) => {
+      playTone({
+        type: 'sine',
+        startFreq: c.f,
+        endFreq: c.f * 1.008,
+        startTime: t + c.at,
+        attack: 0.002,
+        duration: c.dur,
+        gain: c.g,
+      });
+    });
+
+    // Crisp glassy ice-crystal crackle
+    playTone({
+      type: 'triangle',
+      startFreq: 3150 * p,
+      endFreq: 1820 * p,
+      startTime: t,
+      attack: 0.001,
+      duration: 0.035,
+      gain: 0.085,
+    });
+    playNoise({
+      color: 'white',
+      startTime: t,
+      attack: 0.002,
+      duration: 0.085,
+      gain: 0.11,
+      filterType: 'highpass',
+      filterFreq: 4800,
+      filterEndFreq: 7600,
+    });
+    return true;
+  }
+
+  function synthLightningArc() {
+    if (!canTrigger('lightning:arc', 0.06)) return false;
+
+    const t = ctx.currentTime;
+    const p = jitter(0.09);
+
+    // Sharp staggered high-voltage electric arc crackles
+    const zaps = [
+      { start: 3400 * p, end: 580 * p, at: 0.0, dur: 0.032, g: 0.15 },
+      { start: 2700 * p, end: 430 * p, at: 0.022, dur: 0.034, g: 0.14 },
+      { start: 4100 * p, end: 920 * p, at: 0.046, dur: 0.028, g: 0.11 },
+    ];
+    zaps.forEach((z) => {
+      playTone({
+        type: 'sawtooth',
+        startFreq: z.start,
+        endFreq: z.end,
+        startTime: t + z.at,
+        attack: 0.001,
+        duration: z.dur,
+        gain: z.g,
+        filterType: 'bandpass',
+        filterFreq: 2450,
+        filterQ: 2.0,
+      });
+    });
+
+    // Electric plasma static snap + ozone thump
+    playNoise({
+      color: 'white',
+      startTime: t,
+      attack: 0.001,
+      duration: 0.095,
+      gain: 0.22,
+      filterType: 'bandpass',
+      filterFreq: 5200 * p,
+      filterEndFreq: 1350,
+      filterQ: 1.6,
+    });
+    playTone({
+      type: 'triangle',
+      startFreq: 320 * p,
+      endFreq: 92,
+      startTime: t,
+      attack: 0.0015,
+      duration: 0.048,
+      gain: 0.18,
+    });
+    return true;
+  }
+
+  function synthTrapIgnite() {
+    if (!canTrigger('trap:ignite', 0.15)) return false;
+
+    const t = ctx.currentTime;
+    const p = jitter(0.05);
+
+    // Heavy pitch-oil trench ignition "FWOOMPH!"
+    playTone({
+      type: 'sine',
+      startFreq: 148 * p,
+      endFreq: 46,
+      startTime: t,
+      attack: 0.006,
+      duration: 0.2,
+      gain: 0.35,
+    });
+    playNoise({
+      color: 'pink',
+      startTime: t,
+      attack: 0.025,
+      duration: 0.34,
+      gain: 0.32,
+      filterType: 'bandpass',
+      filterFreq: 310,
+      filterEndFreq: 1280,
+      filterQ: 1.25,
+    });
+    playNoise({
+      color: 'pink',
+      startTime: t + 0.14,
+      attack: 0.02,
+      duration: 0.3,
+      gain: 0.22,
+      filterType: 'bandpass',
+      filterFreq: 1050,
+      filterEndFreq: 340,
+      filterQ: 1.15,
+    });
+    // Sizzling tar-flame crackle
+    playNoise({
+      color: 'white',
+      startTime: t + 0.035,
+      attack: 0.015,
+      duration: 0.24,
+      gain: 0.11,
+      filterType: 'highpass',
+      filterFreq: 3600,
+    });
+    return true;
+  }
+
+  function synthMineDrop() {
+    if (!canTrigger('mine:drop', 0.14)) return false;
+
+    const t = ctx.currentTime;
+    const p = jitter(0.04);
+
+    // Dwarven/medieval forge anvil strike ping
+    playTone({
+      type: 'triangle',
+      startFreq: 1318.51 * p,
+      endFreq: 1312 * p,
+      startTime: t,
+      attack: 0.0015,
+      duration: 0.145,
+      gain: 0.15,
+    });
+    playTone({
+      type: 'sine',
+      startFreq: 2085 * p,
+      startTime: t,
+      attack: 0.0015,
+      duration: 0.11,
+      gain: 0.085,
+    });
+    playNoise({
+      color: 'pink',
+      startTime: t,
+      attack: 0.001,
+      duration: 0.022,
+      gain: 0.1,
+      filterType: 'bandpass',
+      filterFreq: 1450,
+      filterQ: 2.0,
+    });
+
+    // Freshly minted golden coins clinking out
+    [1479.98, 1760.0].forEach((f, idx) => {
+      playTone({
+        type: 'sine',
+        startFreq: f * p,
+        startTime: t + 0.055 + idx * 0.05,
+        attack: 0.002,
+        duration: 0.125,
+        gain: 0.145,
+      });
+    });
+    return true;
+  }
+
+  function synthBlessingOffer() {
+    if (!canTrigger('blessing:offer', 0.2)) return false;
+
+    const t = ctx.currentTime;
+    duckDrums(0.5);
+
+    // Mystical regal harp cascade announcing «Дар Короля» cards
+    [587.33, 739.99, 880.0, 1108.73, 1174.66].forEach((f, idx) => {
+      playTone({
+        type: 'triangle',
+        startFreq: f,
+        startTime: t + idx * 0.036,
+        attack: 0.005,
+        duration: 0.36,
+        gain: 0.135,
+      });
+      playTone({
+        type: 'sine',
+        startFreq: f * 2,
+        startTime: t + idx * 0.036,
+        attack: 0.004,
+        duration: 0.2,
+        gain: 0.045,
+      });
+    });
+    return true;
+  }
+
+  function synthBlessingPick(opts = {}) {
+    if (!canTrigger('blessing:pick', 0.18)) return false;
+
+    const t = ctx.currentTime;
+    duckDrums(0.75);
+
+    // Deep royal timpani thump
+    playTone({
+      type: 'sine',
+      startFreq: 146.83,
+      endFreq: 52,
+      startTime: t,
+      attack: 0.004,
+      duration: 0.22,
+      gain: 0.34,
+    });
+
+    // Triumphant Royal Victory Chord (D major regal brass + harp + sparkle)
+    const chord = [293.66, 440.0, 587.33, 739.99, 880.0, 1174.66];
+    chord.forEach((f, idx) => {
+      const st = t + idx * 0.025;
+      playTone({
+        type: 'triangle',
+        startFreq: f,
+        startTime: st,
+        attack: 0.006,
+        duration: 0.46,
+        gain: 0.16,
+      });
+      playTone({
+        type: 'sawtooth',
+        startFreq: f,
+        startTime: st,
+        attack: 0.01,
+        duration: 0.34,
+        gain: 0.072,
+        filterType: 'lowpass',
+        filterFreq: 3000,
+        filterEndFreq: 1200,
+      });
+    });
+
+    [1479.98, 1760.0, 2349.32].forEach((f, i) => {
+      playTone({
+        type: 'sine',
+        startFreq: f,
+        startTime: t + 0.14 + i * 0.042,
+        attack: 0.003,
+        duration: 0.28,
+        gain: 0.085,
+      });
+    });
+
+    // Optional hoofbeat flourish if picking Warhorse directly
+    const pickedId = String(opts?.id || opts?.blessingId || '').toLowerCase();
+    if (pickedId === 'warhorse') {
+      synthKingMount();
+    }
+    return true;
+  }
+
+  function synthKingMount() {
+    if (!canTrigger('king:mount', 0.24)) return false;
+
+    const t = ctx.currentTime;
+    duckDrums(0.7);
+
+    // 4 crisp galloping cobblestone horse hoofbeats ("clop-clop-clop-CLOP!")
+    const hoofs = [
+      { at: 0.0, pitch: 1.0, g: 0.22 },
+      { at: 0.085, pitch: 1.13, g: 0.24 },
+      { at: 0.17, pitch: 0.95, g: 0.22 },
+      { at: 0.26, pitch: 1.18, g: 0.27 },
+    ];
+    hoofs.forEach((h) => {
+      const st = t + h.at;
+      playTone({
+        type: 'triangle',
+        startFreq: 390 * h.pitch,
+        endFreq: 162 * h.pitch,
+        startTime: st,
+        attack: 0.0015,
+        duration: 0.034,
+        gain: h.g,
+        filterType: 'bandpass',
+        filterFreq: 700 * h.pitch,
+        filterQ: 3.1,
+      });
+      playNoise({
+        color: 'pink',
+        startTime: st,
+        attack: 0.001,
+        duration: 0.02,
+        gain: h.g * 0.65,
+        filterType: 'bandpass',
+        filterFreq: 1650 * h.pitch,
+        filterQ: 1.9,
+      });
+    });
+
+    // Royal Cavalry Horn Flourish (D5 -> A5 -> D6)
+    const flourish = [
+      { f: 587.33, at: 0.09, dur: 0.13, g: 0.15 },
+      { f: 880.0, at: 0.2, dur: 0.14, g: 0.165 },
+      { f: 1174.66, at: 0.31, dur: 0.38, g: 0.19 },
+    ];
+    flourish.forEach((n) => {
+      playTone({
+        type: 'sawtooth',
+        startFreq: n.f,
+        startTime: t + n.at,
+        attack: 0.009,
+        duration: n.dur,
+        gain: n.g * 0.65,
+        filterType: 'lowpass',
+        filterFreq: 3100,
+        filterEndFreq: 1300,
+      });
+      playTone({
+        type: 'triangle',
+        startFreq: n.f,
+        startTime: t + n.at,
+        attack: 0.006,
+        duration: n.dur,
+        gain: n.g * 0.72,
+      });
+    });
+    return true;
+  }
+
+  function synthFeverReady() {
+    if (!canTrigger('fever:ready', 0.3)) return false;
+
+    const t = ctx.currentTime;
+    // Blazing golden ready-chime when Throne Fever reaches 100% (#btn-meteor!)
+    playNoise({
+      color: 'pink',
+      startTime: t,
+      attack: 0.02,
+      duration: 0.24,
+      gain: 0.15,
+      filterType: 'bandpass',
+      filterFreq: 900,
+      filterEndFreq: 3400,
+      filterQ: 1.8,
+    });
+    [880.0, 1174.66, 1479.98, 1760.0].forEach((f, idx) => {
+      playTone({
+        type: 'sine',
+        startFreq: f,
+        startTime: t + idx * 0.04,
+        attack: 0.003,
+        duration: idx === 3 ? 0.38 : 0.15,
+        gain: idx === 3 ? 0.19 : 0.14,
+      });
+    });
+    return true;
+  }
+
+  function synthSkillRally() {
+    if (!canTrigger('skill:rally', 0.22)) return false;
+
+    const t = ctx.currentTime;
+    duckDrums(0.6);
+    playTone({
+      type: 'sine',
+      startFreq: 135,
+      endFreq: 44,
+      startTime: t,
+      attack: 0.003,
+      duration: 0.16,
+      gain: 0.32,
+    });
+    [587.33, 739.99, 880.0, 1174.66].forEach((f, i) => {
+      playTone({
+        type: 'sawtooth',
+        startFreq: f,
+        startTime: t + i * 0.048,
+        attack: 0.008,
+        duration: i === 3 ? 0.36 : 0.13,
+        gain: 0.13,
+        filterType: 'lowpass',
+        filterFreq: 2800,
+        filterEndFreq: 1200,
+      });
+      playTone({
+        type: 'triangle',
+        startFreq: f,
+        startTime: t + i * 0.048,
+        attack: 0.006,
+        duration: i === 3 ? 0.34 : 0.12,
+        gain: 0.12,
+      });
+    });
+    return true;
+  }
+
   // ---- Atmospheric Medieval Battle Drum Loop (Driven cleanly by update(dt)) ----
 
   function playMedievalDrumStep(hitType, isBoss, wave) {
@@ -1558,6 +2180,32 @@ export function createAudio({ state = null, events = null } = {}) {
       case 'ui:click':
       case 'click':
         return synthUiClick();
+      case 'keg:explode':
+        return synthKegExplode(false);
+      case 'bomber:explode':
+        return synthKegExplode(true);
+      case 'skill:meteor':
+        return synthSkillMeteor();
+      case 'meteor:impact':
+        return synthMeteorImpact();
+      case 'frost:hit':
+        return synthFrostHit();
+      case 'lightning:arc':
+        return synthLightningArc();
+      case 'trap:ignite':
+        return synthTrapIgnite();
+      case 'mine:drop':
+        return synthMineDrop();
+      case 'blessing:offer':
+        return synthBlessingOffer();
+      case 'blessing:pick':
+        return synthBlessingPick(opts);
+      case 'king:mount':
+        return synthKingMount();
+      case 'fever:ready':
+        return synthFeverReady();
+      case 'skill:rally':
+        return synthSkillRally();
       default:
         return false;
     }
@@ -1643,6 +2291,19 @@ export function createAudio({ state = null, events = null } = {}) {
       'game:resume',
       'game:victory',
       'game:over',
+      'keg:explode',
+      'bomber:explode',
+      'skill:meteor',
+      'meteor:impact',
+      'frost:hit',
+      'lightning:arc',
+      'trap:ignite',
+      'mine:drop',
+      'blessing:offer',
+      'blessing:pick',
+      'king:mount',
+      'fever:ready',
+      'skill:rally',
     ];
 
     autoBoundEvents.forEach((ev) => {

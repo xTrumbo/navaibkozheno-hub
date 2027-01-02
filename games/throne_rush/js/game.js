@@ -1,5 +1,5 @@
-// Война за трон (Throne Rush) — Core Integrator, Fixed-Capped rAF Loop & QA Handle
-// Owns ONLY games/throne_rush/js/game.js. Wires all 16 ES modules cleanly with zero uncaught errors.
+// Война за трон (Throne Rush v2) — Core Integrator, Fixed-Capped rAF Loop & QA Handle
+// Owns ONLY games/throne_rush/js/game.js. Wires all 18 v2 ES modules cleanly with zero uncaught errors.
 
 import * as THREE from '../vendor/three.module.min.js';
 import CONFIG, {
@@ -10,6 +10,9 @@ import CONFIG, {
   ENEMY_TYPES,
   BOSS_TYPES,
   WAVES,
+  BLESSINGS,
+  FEVER_CFG,
+  KEG_CFG,
   KING_CFG,
   COLORS,
   START_COINS,
@@ -21,10 +24,12 @@ import { createMap } from './world/map.js';
 import { createMapProps } from './world/props.js';
 import { createInput } from './input.js';
 import { createUpgrades } from './upgrades.js';
+import { createBlessings } from './blessings.js';
 import { createKing } from './entities/king.js';
 import { createTowers } from './entities/towers.js';
 import { createHorde } from './entities/horde.js';
 import { createCombatFx } from './entities/combat_fx.js';
+import { createKegs } from './entities/kegs.js';
 import { createRoyalSkills } from './entities/skills.js';
 import { createVfxPopups } from './vfx_popups.js';
 import { createWaves } from './waves.js';
@@ -106,7 +111,7 @@ export function initGame(options = {}) {
   const state = createGameState();
   state.isFromHub = isFromHub;
 
-  // 2) Telegram Mini App Bridge & Permanent Meta Upgrades Store (synced to Hub meta_v1!)
+  // 2) Telegram Mini App Bridge & 6-Upgrade Permanent Meta Store (synced to Hub meta_v1!)
   const telegram = createTelegram({ events });
   try {
     telegram.init();
@@ -121,17 +126,19 @@ export function initGame(options = {}) {
   // 3) Procedural Medieval Audio (strictly gesture-gated -> 0 autoplay warnings on ?demo=1)
   const audio = createAudio({ state, events });
 
-  // 4) Three.js Mobile-First Scene, Sunlit Isometric Arena & Props
+  // 4) Three.js Mobile-First Scene, Mediterranean Arena & Props
   const sceneCtrl = createScene(gameContainer, events);
   const { renderer, scene, camera } = sceneCtrl;
 
   const map = createMap({ scene, state });
   const props = createMapProps({ scene, map });
 
-  // 5) Combat Pools, Towers, Horde, Royal King, Skills, Waves & 2D Popups
+  // 5) Roguelike Blessings, Combat Pools, Powder Kegs, Towers, Horde, Royal King, Skills, Waves & Popups
+  const blessings = createBlessings({ state, events, map });
   const combatFx = createCombatFx({ scene, state, events, map });
   const horde = createHorde({ scene, state, events, map });
   const towers = createTowers({ scene, state, events, map });
+  const kegs = createKegs({ scene, state, events, map });
 
   // Pass an inert element so input.js is the single owner of canvas drag/touch joystick
   const inertDomEl = { addEventListener() {}, removeEventListener() {} };
@@ -144,11 +151,11 @@ export function initGame(options = {}) {
     camera,
   });
 
-  const skills = createRoyalSkills({ scene, state, events, map, towers });
+  const skills = createRoyalSkills({ scene, state, events, map, towers, blessings });
   const popups = createVfxPopups({ containerEl: vfxContainer, camera, events });
-  const waves = createWaves({ state, events, horde, towers });
+  const waves = createWaves({ state, events, horde, towers, kegs, blessings });
 
-  // 6) Unified Input (Floating 1-Finger Isometric Joystick + WASD + ?demo=1 / ?adbot=1)
+  // 6) Unified Input (Floating 1-Finger Isometric Joystick + WASD + Space/Q/R + ?demo=1 / ?adbot=1)
   const input = createInput({
     canvasEl: gameContainer,
     state,
@@ -167,19 +174,15 @@ export function initGame(options = {}) {
   let lastFrameMs = 0;
   let smoothedFps = 60;
   let frameCount = 0;
+  let peakCombo = 0;
+  let bossesKilledThisRun = 0;
   const cleanups = [];
-
-  // Reusable context passed to input.update each frame (zero per-frame allocations)
-  const inputContext = {
-    king,
-    towers,
-    combatFx,
-    horde,
-    camera,
-  };
 
   function applyMetaMultipliers() {
     const mults = upgrades.getMultipliers();
+    const armorMult = mults.kingArmorMult || mults.kingHpMult || 1;
+    const feverMult = mults.feverGainMult || mults.feverMult || 1;
+
     state.swordDamageMult = mults.swordDamageMult || 1;
     state.swordMult = mults.swordDamageMult || 1;
     state.magnetMult = mults.magnetRadiusMult || 1;
@@ -187,6 +190,9 @@ export function initGame(options = {}) {
     state.towerFireRateMult = mults.towerFireRateMult || 1;
     state.keepHpMult = mults.keepHpMult || 1;
     state.barricadeHpMult = mults.barricadeHpMult || 1;
+    state.kingArmorMult = armorMult;
+    state.kingHpMult = armorMult;
+    state.feverGainMult = feverMult;
     state.bestScore = upgrades.data?.bestScore || 0;
     state.bestWave = upgrades.data?.bestWave || 1;
     return mults;
@@ -207,11 +213,68 @@ export function initGame(options = {}) {
     telegram.haptic('selection');
   }
 
+  function addFever(rawGain) {
+    if (state.phase !== 'playing' || state.meteorActive) return;
+    const gain = Number(rawGain);
+    if (!Number.isFinite(gain) || gain <= 0) return;
+
+    const maxFever = FEVER_CFG?.max ?? 100;
+    const feverMult =
+      Number.isFinite(state.feverGainMult) && state.feverGainMult > 0
+        ? state.feverGainMult
+        : 1;
+    const prev = Number.isFinite(state.fever) ? state.fever : 0;
+    const next = Math.min(maxFever, prev + gain * feverMult);
+    state.fever = next;
+
+    if (prev < maxFever && next >= maxFever) {
+      events.emit(EVENTS.FEVER_READY, { fever: next, max: maxFever });
+    }
+  }
+
+  function bumpCombo(delta = 1) {
+    if (state.phase !== 'playing') return;
+    const inc = Math.max(1, Math.floor(Number(delta) || 1));
+    state.combo = (state.combo || 0) + inc;
+    state.comboTimer = FEVER_CFG?.comboDecaySec ?? 3.2;
+    if (state.combo > peakCombo) {
+      peakCombo = state.combo;
+    }
+  }
+
+  function syncKingMountState(emitIfNewlyMounted = true) {
+    const shouldMount =
+      Boolean(state.mounted) ||
+      Boolean(blessings.mounted) ||
+      (state.keepLevel || 1) >= 2;
+    if (shouldMount && !state.mounted) {
+      state.mounted = true;
+      king.setMounted?.(true, emitIfNewlyMounted && state.phase === 'playing');
+    } else if (shouldMount) {
+      king.setMounted?.(true, false);
+    }
+  }
+
+  function handlePickBlessing(id) {
+    let targetId = id;
+    if (!targetId) {
+      const choices = blessings.getChoices();
+      targetId = choices[0]?.id || BLESSINGS[0]?.id || 'royal_rush';
+    }
+    const result = blessings.pick(targetId);
+    hud.hideBlessings?.();
+    if (result) {
+      syncKingMountState(false);
+      hud.update(0, null);
+    }
+    return result;
+  }
+
   function triggerWhirlwindAction(force = false) {
     if (state.phase !== 'playing' && !force) return false;
-    const triggered = king.triggerWhirlwind(force);
+    if (state.blessingPending && !force) return false;
+    const triggered = king.triggerWhirlwind(force, horde, combatFx, blessings.getMods());
     if (triggered) {
-      // skills.js auto-listens to 'king:whirlwind' and plays the 3D blade-ring VFX without double-damaging
       return true;
     }
     return false;
@@ -219,8 +282,34 @@ export function initGame(options = {}) {
 
   function triggerRallyAction(force = false) {
     if (state.phase !== 'playing' && !force) return false;
+    if (state.blessingPending && !force) return false;
     return skills.triggerRally(force);
   }
+
+  function triggerMeteorAction(force = false) {
+    if (state.phase !== 'playing' && !force) return false;
+    if (state.blessingPending && !force) return false;
+    const fired = skills.triggerMeteors(horde, combatFx, {
+      force,
+      blessingMods: blessings.getMods(),
+    });
+    if (fired) {
+      hud.update(0, null);
+    }
+    return fired;
+  }
+
+  // Reusable context passed to input.update each frame (zero per-frame allocations)
+  const inputContext = {
+    king,
+    towers,
+    combatFx,
+    horde,
+    camera,
+    blessings,
+    kegs,
+    onPickBlessing: handlePickBlessing,
+  };
 
   function startRun({ mode = selectedMode, wave = 1 } = {}) {
     const runMode = mode === 'endless' || mode === 'adbot' ? mode : 'campaign';
@@ -228,10 +317,14 @@ export function initGame(options = {}) {
 
     selectedMode = runMode;
     runFinalized = false;
+    peakCombo = 0;
+    bossesKilledThisRun = 0;
 
     const mults = upgrades.getMultipliers();
     const startCoins = START_COINS + (mults.startGoldBonus || 0);
     const scaledKeepHp = Math.round((MAP.keep.maxHpByLevel[1] || 300) * (mults.keepHpMult || 1));
+    const armorMult = mults.kingArmorMult || mults.kingHpMult || 1;
+    const scaledKingHp = Math.round((KING_CFG.maxHp || 180) * armorMult);
 
     resetRunState(state, {
       mode: runMode,
@@ -244,6 +337,8 @@ export function initGame(options = {}) {
     applyMetaMultipliers();
     state.keepMaxHp = scaledKeepHp;
     state.keepHp = scaledKeepHp;
+    state.kingMaxHp = scaledKingHp;
+    state.kingHp = scaledKingHp;
     state.adBotMode = runMode === 'adbot' || input.isAdBot();
     state.demoMode = input.isDemo();
 
@@ -253,19 +348,28 @@ export function initGame(options = {}) {
       input.setMode('player');
     }
 
+    blessings.reset();
     map.reset();
     props.reset?.();
     combatFx.reset();
     horde.reset();
     towers.reset();
+    kegs.reset();
     king.reset();
     skills.reset();
     popups.clear();
     input.reset();
     waves.reset();
 
+    // Ensure armor-scaled King HP persists after king.reset()
+    state.kingMaxHp = scaledKingHp;
+    state.kingHp = scaledKingHp;
+
+    sceneCtrl.setWaveMood?.(startWaveNum, true);
+
     currentScreen = 'hud';
     hud.reset();
+    hud.hideBlessings?.();
     hud.showScreen('hud');
 
     events.emit(EVENTS.GAME_START, {
@@ -279,28 +383,37 @@ export function initGame(options = {}) {
     hud.update(0, input.getJoystickVisual());
   }
 
+  function recordCurrentRunMeta() {
+    const recorded = upgrades.recordRun({
+      score: Math.max(0, Math.round(state.score || 0)),
+      wave: Math.max(1, Math.floor(state.wave || 1)),
+      coinsEarned: Math.max(0, Math.floor(state.totalCoinsEarned || 0)),
+      kills: Math.max(0, Math.floor(state.kills || 0)),
+      bestCombo: Math.max(0, Math.floor(peakCombo || 0)),
+      bossesKilled: Math.max(0, Math.floor(bossesKilledThisRun || 0)),
+    });
+
+    // Mirror unified meta record safely to Telegram CloudStorage (preserving all 6 upgrades!)
+    try {
+      telegram.saveMeta(upgrades.data);
+    } catch {
+      // ignore cloud sync error
+    }
+    return recorded;
+  }
+
   function finalizeRun(isVictory) {
     if (runFinalized) return;
     runFinalized = true;
 
     const won = Boolean(isVictory);
     state.phase = won ? 'victory' : 'gameover';
+    state.blessingPending = false;
+    state.blessingChoices = [];
+    hud.hideBlessings?.();
     currentScreen = 'result';
 
-    const recorded = upgrades.recordRun({
-      score: Math.max(0, Math.round(state.score || 0)),
-      wave: Math.max(1, Math.floor(state.wave || 1)),
-      coinsEarned: Math.max(0, Math.floor(state.totalCoinsEarned || 0)),
-      kills: Math.max(0, Math.floor(state.kills || 0)),
-    });
-
-    // Mirror unified meta record safely to Telegram CloudStorage (preserving upgrades!)
-    try {
-      telegram.saveMeta(upgrades.data);
-    } catch {
-      // ignore cloud sync error
-    }
-
+    const recorded = recordCurrentRunMeta();
     state.bestScore = recorded?.bestScore ?? upgrades.data?.bestScore ?? state.bestScore;
     state.bestWave = recorded?.bestWave ?? upgrades.data?.bestWave ?? state.bestWave;
     hud.updateMenuStats();
@@ -317,13 +430,18 @@ export function initGame(options = {}) {
   function resumeGame() {
     if (state.phase !== 'paused') return;
     state.phase = 'playing';
-    currentScreen = 'hud';
+    currentScreen = state.blessingPending ? 'blessings' : 'hud';
     lastFrameMs = 0;
     events.emit(EVENTS.GAME_RESUME, { wave: state.wave });
+    if (state.blessingPending && Array.isArray(state.blessingChoices) && state.blessingChoices.length > 0) {
+      hud.showBlessings?.(state.blessingChoices);
+    }
   }
 
   function setupMenuShowcaseScene() {
     runFinalized = false;
+    peakCombo = 0;
+    bossesKilledThisRun = 0;
     state.phase = 'menu';
     state.mode = selectedMode;
     state.adBotMode = selectedMode === 'adbot';
@@ -333,22 +451,36 @@ export function initGame(options = {}) {
     state.bossName = '';
     state.wave = 1;
     state.waveRestTimer = 0;
+    state.fever = 0;
+    state.combo = 0;
+    state.comboTimer = 0;
+    state.mounted = false;
+    state.meteorActive = false;
+    state.blessingPending = false;
+    state.blessingChoices = [];
 
     const mults = applyMetaMultipliers();
     const scaledKeepHp = Math.round((MAP.keep.maxHpByLevel[1] || 300) * (mults.keepHpMult || 1));
+    const armorMult = mults.kingArmorMult || mults.kingHpMult || 1;
     state.keepMaxHp = scaledKeepHp;
     state.keepHp = scaledKeepHp;
+    state.kingMaxHp = Math.round((KING_CFG.maxHp || 180) * armorMult);
+    state.kingHp = state.kingMaxHp;
     state.coins = START_COINS + (mults.startGoldBonus || 0);
 
+    blessings.reset();
     map.reset();
     combatFx.reset();
     horde.reset();
     towers.reset();
+    kegs.reset();
     king.reset();
     skills.reset();
     popups.clear();
     input.reset();
     waves.reset();
+
+    sceneCtrl.setWaveMood?.(1, true);
 
     // Seed iconic living 3D red sea below the stairs so the menu backdrop is alive immediately!
     waves.seedMenuShowcase(65);
@@ -360,21 +492,12 @@ export function initGame(options = {}) {
     // Bank partial gold if quitting mid-run so player progress isn't lost
     if (!runFinalized && state.phase !== 'menu' && (state.totalCoinsEarned || 0) > 0) {
       runFinalized = true;
-      upgrades.recordRun({
-        score: Math.max(0, Math.round(state.score || 0)),
-        wave: Math.max(1, Math.floor(state.wave || 1)),
-        coinsEarned: Math.max(0, Math.floor(state.totalCoinsEarned || 0)),
-        kills: Math.max(0, Math.floor(state.kills || 0)),
-      });
-      try {
-        telegram.saveMeta(upgrades.data);
-      } catch {
-        // ignore
-      }
+      recordCurrentRunMeta();
     }
 
     setupMenuShowcaseScene();
     currentScreen = 'menu';
+    hud.hideBlessings?.();
     hud.updateMenuStats();
     hud.showScreen('menu');
   }
@@ -382,19 +505,14 @@ export function initGame(options = {}) {
   function returnToHub() {
     if (!runFinalized && state.phase !== 'menu' && (state.totalCoinsEarned || 0) > 0) {
       runFinalized = true;
-      upgrades.recordRun({
-        score: Math.max(0, Math.round(state.score || 0)),
-        wave: Math.max(1, Math.floor(state.wave || 1)),
-        coinsEarned: Math.max(0, Math.floor(state.totalCoinsEarned || 0)),
-        kills: Math.max(0, Math.floor(state.kills || 0)),
-      });
+      recordCurrentRunMeta();
     } else {
       upgrades.save();
-    }
-    try {
-      telegram.saveMeta(upgrades.data);
-    } catch {
-      // ignore
+      try {
+        telegram.saveMeta(upgrades.data);
+      } catch {
+        // ignore
+      }
     }
     if (hasWindow && window.location) {
       window.location.href = '../../index.html';
@@ -473,6 +591,14 @@ export function initGame(options = {}) {
         unlockAudioOnGesture();
         triggerRallyAction(false);
       },
+      onMeteor: () => {
+        unlockAudioOnGesture();
+        triggerMeteorAction(false);
+      },
+      onPickBlessing: (id) => {
+        unlockAudioOnGesture();
+        handlePickBlessing(id);
+      },
       onOpenUpgrades: () => {
         playUiClick();
         currentScreen = 'upgrades';
@@ -515,6 +641,8 @@ export function initGame(options = {}) {
     triggerWhirlwindAction(false);
   });
 
+  // Note: skills.js auto-subscribes to 'input:rally' and 'input:meteor', so no duplicate listener here!
+
   // horde.js sets killsApplied/scoreApplied on enemy:kill & boss:kill; only fallback if omitted
   bindEvent(EVENTS.ENEMY_KILL, (payload) => {
     if (state.phase !== 'playing') return;
@@ -524,6 +652,32 @@ export function initGame(options = {}) {
     if (payload && !payload.scoreApplied) {
       state.score = (state.score || 0) + (Number(payload.score) || 10);
     }
+    bumpCombo(1);
+    const isBomber = payload?.type === 'bomber';
+    addFever(isBomber ? (FEVER_CFG?.gainPerBomber ?? 3.0) : (FEVER_CFG?.gainPerKill ?? 1.35));
+  });
+
+  bindEvent(EVENTS.BOMBER_EXPLODE, () => {
+    if (state.phase !== 'playing') return;
+    addFever(FEVER_CFG?.gainPerBomber ?? 3.0);
+  });
+
+  bindEvent(EVENTS.BOSS_KILL, () => {
+    if (state.phase !== 'playing') return;
+    bossesKilledThisRun += 1;
+    bumpCombo(5);
+    addFever(FEVER_CFG?.gainPerBossKill ?? 35);
+  });
+
+  bindEvent(EVENTS.PAD_UPGRADED, (payload) => {
+    if (payload?.type === 'keep_upgrade' || (state.keepLevel || 1) >= 2) {
+      syncKingMountState(true);
+    }
+  });
+
+  bindEvent(EVENTS.WAVE_START, (payload) => {
+    const w = Number(payload?.wave ?? state.wave) || 1;
+    sceneCtrl.setWaveMood?.(w);
   });
 
   bindEvent(EVENTS.GAME_VICTORY, () => {
@@ -557,7 +711,7 @@ export function initGame(options = {}) {
       if (e.repeat) return;
       const code = e.code || '';
       if (code === 'Escape' || code === 'KeyP') {
-        if (state.phase === 'playing') {
+        if (state.phase === 'playing' && !state.blessingPending) {
           pauseGame();
         } else if (state.phase === 'paused') {
           resumeGame();
@@ -598,7 +752,30 @@ export function initGame(options = {}) {
     }
 
     if (state.phase === 'playing') {
+      // Between-wave Roguelike Blessing modal pause: freeze combat, keep ?demo=1 auto-pick & gentle ambience alive!
+      if (state.blessingPending) {
+        input.update(dt, inputContext);
+        map.update(dt);
+        props.update(dt);
+        sceneCtrl.update(dt, state.kingX, state.kingZ, state.bossActive);
+        popups.update(dt);
+        audio.update(dt);
+        hud.update(dt, null);
+        renderer.render(scene, camera);
+        return;
+      }
+
       state.time += dt;
+
+      // Combo decay timer
+      if ((state.comboTimer || 0) > 0) {
+        state.comboTimer = Math.max(0, state.comboTimer - dt);
+        if (state.comboTimer <= 0) {
+          state.combo = 0;
+        }
+      }
+
+      const bMods = blessings.getMods();
 
       // 1) Input (floating 1-finger joystick, WASD, or ?demo=1 / ?adbot=1 autopilot)
       const vec = input.update(dt, inputContext);
@@ -611,29 +788,33 @@ export function initGame(options = {}) {
       map.update(dt);
       props.update(dt);
 
-      // 4) Towers & Build Pads (archer volleys, catapult boulders, coin pouring, barracks)
+      // 4) Towers & Build Pads (archers, catapults, gold mine, oil trap, frost tower, barracks, keep)
       const kingPos = king.getPosition();
-      towers.update(dt, kingPos, horde, combatFx);
+      towers.update(dt, kingPos, horde, combatFx, bMods);
 
-      // 5) Royal King & Barracks Blue Knights
+      // 5) Royal King (Warhorse mount + Chain Lightning + Frost Whirlwind) & Barracks Knights
       const maxKnights = towers.getMaxKnights();
-      king.update(dt, horde, combatFx, maxKnights);
+      king.update(dt, horde, combatFx, maxKnights, bMods);
 
-      // 6) Active Royal Skills (Whirlwind 3D blade ring, Rally tower auras, Boss loot chests)
-      skills.update(dt, king.getPosition(), horde, combatFx, towers);
+      // 6) Active Royal Skills (Whirlwind, Rally auras, Fever Meteor Rain, Boss Loot Chests)
+      const liveKingPos = king.getPosition();
+      skills.update(dt, liveKingPos, horde, combatFx, towers, bMods);
 
-      // 7) Crimson Sea Horde & Giant Red Boss
+      // 7) Explosive Valley Powder Kegs & Chain Detonations
+      kegs.update(dt, liveKingPos, horde, combatFx);
+
+      // 8) Crimson Sea Horde (incl. Bombers, Slow/Burn) & 4-Tier Giant Red Bosses
       const barricade = towers.getBarricade();
       const knights = king.getKnights();
-      horde.update(dt, king.getPosition(), barricade, knights, combatFx);
+      horde.update(dt, liveKingPos, barricade, knights, combatFx);
 
-      // 8) Arrows, Catapult Boulders, Magnet Gold Coins, Slash Rings & 3D Particles
-      combatFx.update(dt, king.getPosition(), horde);
+      // 9) Arrows, Boulders, Frost Orbs, Meteors, Flame Waves, Chain Lightning, Coins & Particles
+      combatFx.update(dt, liveKingPos, horde);
 
       // Keep live enemyCount synced for HUD & QA telemetry
       state.enemyCount = horde.getActiveCount() + (horde.getBoss() ? 1 : 0);
 
-      // 9) Camera, 2D Popups, Medieval War Drums & Dirty-Checked HUD
+      // 10) Camera, 2D Popups, Medieval War Drums & Dirty-Checked HUD
       sceneCtrl.update(dt, state.kingX, state.kingZ, state.bossActive);
       popups.update(dt);
       audio.update(dt);
@@ -712,7 +893,9 @@ export function initGame(options = {}) {
       startRun({ mode: state.mode || selectedMode, wave: w });
       return waves.getWaveInfo();
     }
+    hud.hideBlessings?.();
     const info = waves.startWave(w, { clearExisting: true });
+    sceneCtrl.setWaveMood?.(w, true);
     state.enemyCount = horde.getActiveCount() + (horde.getBoss() ? 1 : 0);
     hud.update(0, null);
     return info;
@@ -743,9 +926,12 @@ export function initGame(options = {}) {
 
   function buildPad(padId) {
     if (!padId) return false;
-    const ok = towers.forceBuild(padId);
+    const res = towers.forceBuild(padId, combatFx);
+    if (res && (padId === 'pad_keep_upgrade' || (state.keepLevel || 1) >= 2)) {
+      syncKingMountState(true);
+    }
     hud.update(0, null);
-    return ok;
+    return res || false;
   }
 
   function spawnBoss(waveNum) {
@@ -757,6 +943,46 @@ export function initGame(options = {}) {
     state.enemyCount = horde.getActiveCount() + (horde.getBoss() ? 1 : 0);
     hud.update(0, null);
     return bossObj;
+  }
+
+  function offerBlessings(count = 3) {
+    if (state.phase !== 'playing') {
+      startRun({ mode: state.mode || selectedMode, wave: state.wave || 1 });
+    }
+    const choices = blessings.rollChoices(count);
+    hud.update(0, null);
+    return choices;
+  }
+
+  function pickBlessing(id) {
+    return handlePickBlessing(id);
+  }
+
+  function setFever(val = 100) {
+    const maxFever = FEVER_CFG?.max ?? 100;
+    const prev = Number.isFinite(state.fever) ? state.fever : 0;
+    const next = clamp(Number(val), 0, maxFever);
+    state.fever = next;
+    if (prev < maxFever && next >= maxFever) {
+      events.emit(EVENTS.FEVER_READY, { fever: next, max: maxFever });
+    }
+    hud.update(0, null);
+    return state.fever;
+  }
+
+  function mountKing(mounted = true) {
+    const flag = Boolean(mounted);
+    state.mounted = flag;
+    king.setMounted?.(flag, flag && state.phase === 'playing');
+    hud.update(0, null);
+    return Boolean(state.mounted);
+  }
+
+  function spawnKegs(waveNum) {
+    const w = Math.max(1, Math.floor(Number(waveNum ?? state.wave) || 1));
+    const spawned = kegs.spawnForWave(w);
+    hud.update(0, null);
+    return spawned;
   }
 
   function getStats() {
@@ -787,10 +1013,19 @@ export function initGame(options = {}) {
       kingMaxHp: Math.ceil(state.kingMaxHp || 1),
       kingX: Number((state.kingX || 0).toFixed(2)),
       kingZ: Number((state.kingZ || 0).toFixed(2)),
+      mounted: Boolean(state.mounted),
+      fever: Number((state.fever || 0).toFixed(1)),
+      meteorActive: Boolean(state.meteorActive),
+      combo: Math.floor(state.combo || 0),
+      peakCombo: Math.floor(peakCombo || 0),
+      blessingPending: Boolean(state.blessingPending),
+      activeBlessings: Array.isArray(state.activeBlessings) ? state.activeBlessings.slice() : [],
+      kegCount: kegs.getActiveKegs().length,
       bossActive: Boolean(state.bossActive || activeBoss),
-      bossName: activeBoss?.ruName || state.bossName || '',
+      bossName: activeBoss?.ruName || activeBoss?.name || state.bossName || '',
       bossHp: Math.ceil(state.bossHp || 0),
       bossMaxHp: Math.ceil(state.bossMaxHp || 1),
+      bossesKilled: Math.floor(bossesKilledThisRun || 0),
       enemyCount: horde.getActiveCount() + (activeBoss ? 1 : 0),
       builtCount: towers.getBuiltCount(),
       maxKnights: towers.getMaxKnights(),
@@ -807,6 +1042,8 @@ export function initGame(options = {}) {
       frameCount,
       bestScore: upgrades.data?.bestScore ?? state.bestScore ?? 0,
       bestWave: upgrades.data?.bestWave ?? state.bestWave ?? 1,
+      bestCombo: upgrades.data?.bestCombo ?? 0,
+      totalBossesKilled: upgrades.data?.totalBossesKilled ?? 0,
     };
   }
 
@@ -834,6 +1071,7 @@ export function initGame(options = {}) {
     waves.dispose();
     popups.dispose();
     skills.dispose();
+    kegs.dispose();
     king.dispose();
     towers.dispose();
     horde.dispose();
@@ -851,8 +1089,10 @@ export function initGame(options = {}) {
     props,
     input,
     upgrades,
+    blessings,
     king,
     towers,
+    kegs,
     horde,
     combatFx,
     skills,
@@ -903,10 +1143,19 @@ export function initGame(options = {}) {
     addCoins,
     buildPad,
     spawnBoss,
+    offerBlessings,
+    pickBlessing,
+    setFever,
     triggerWhirlwind: () => triggerWhirlwindAction(true),
     triggerRally: () => triggerRallyAction(true),
+    triggerMeteors: (force = false) => triggerMeteorAction(Boolean(force)),
+    mountKing,
+    spawnKegs,
+    setWaveMood: (waveNum, immediate = true) => sceneCtrl.setWaveMood?.(waveNum, immediate),
     triggerVictory: () => {
-      if (state.phase === 'menu') startRun({ mode: selectedMode, wave: state.wave || 5 });
+      if (state.phase === 'menu') {
+        startRun({ mode: selectedMode, wave: state.wave || state.maxWaves || WAVES.length });
+      }
       events.emit(EVENTS.GAME_VICTORY, {
         wave: state.wave,
         score: state.score,

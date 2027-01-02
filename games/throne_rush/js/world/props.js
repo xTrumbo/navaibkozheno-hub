@@ -1,6 +1,6 @@
-// Война за трон (Throne Rush) — Atmospheric Low-Poly Citadel Props
-// Strict mobile-60fps budget: <= 1,600 triangles total, MeshLambertMaterial / MeshBasicMaterial only,
-// 0 PointLights, 0 shadow casters on mobile (and 0 shadow casters overall).
+// Война за трон (Throne Rush v2) — Atmospheric Low-Poly Citadel Props & Flora
+// Strict mobile-60fps budget: <= 2,400 triangles total, MeshLambertMaterial / MeshBasicMaterial only,
+// 0 PointLights, 0 shadow casters/receivers, zero per-frame allocations.
 
 import * as THREE from '../../vendor/three.module.min.js';
 
@@ -8,20 +8,21 @@ const BANNER_SPECS = [
   // 2 Royal standards flanking the Citadel Keep (-5.5, 2.0, -7.5)
   { x: -8.55, y: 2.0, z: -9.15, yaw: 0.35, phase: 0.0, scale: 1.12 },
   { x: -2.45, y: 2.0, z: -9.15, yaw: -0.35, phase: 1.1, scale: 1.12 },
-  // 4 Front golden-ochre parapet banners (coping top y = 2.94, z = 1.18)
-  { x: -11.75, y: 2.94, z: 1.18, yaw: 0.0, phase: 0.6, scale: 1.0 },
+  // 3 Front golden-ochre parapet banners (keeping pad_left_stairs, tower_right_stairs & pad_frost_tower at (10.2,-0.4) clear!)
+  { x: -11.85, y: 2.94, z: 1.18, yaw: 0.0, phase: 0.6, scale: 1.0 },
   { x: -9.25, y: 2.94, z: 1.18, yaw: 0.0, phase: 1.9, scale: 1.0 },
-  { x: 9.25, y: 2.94, z: 1.18, yaw: 0.0, phase: 2.7, scale: 1.0 },
-  { x: 11.75, y: 2.94, z: 1.18, yaw: 0.0, phase: 3.8, scale: 1.0 },
-  // 3 Side parapet banners (x = ±13.45, coping top y = 2.94)
+  { x: 13.15, y: 2.94, z: 1.18, yaw: 0.0, phase: 3.8, scale: 1.0 },
+  // 3 Side parapet banners (x = ±13.45, coping top y = 2.94, clear of catapult, barracks & frost tower)
   { x: -13.45, y: 2.94, z: -10.8, yaw: Math.PI * 0.5, phase: 1.4, scale: 0.96 },
   { x: -13.45, y: 2.94, z: -5.4, yaw: Math.PI * 0.5, phase: 2.5, scale: 0.96 },
   { x: 13.45, y: 2.94, z: -10.8, yaw: -Math.PI * 0.5, phase: 3.2, scale: 0.96 },
-  // 1 Rear citadel curb banner (z = -13.85, curb top y = 2.68)
-  { x: 2.2, y: 2.68, z: -13.85, yaw: 0.0, phase: 4.4, scale: 1.04 },
+  // 2 Rear citadel curb banners (z = -13.85, curb top y = 2.68, framing pad_gold_mine at (4.2, -9.8) cleanly)
+  { x: 1.45, y: 2.68, z: -13.85, yaw: 0.0, phase: 4.4, scale: 1.04 },
+  { x: 8.35, y: 2.68, z: -13.85, yaw: 0.0, phase: 2.7, scale: 1.02 },
 ];
 
 // 6 Medieval iron fire braziers: 4 mounted directly on the staircase newel finials + 2 flanking Keep door
+// Completely clear of pad_oil_trap (0.0, 1.0, 3.6) and pad_keep (-5.5, 2.0, -3.2)
 const BRAZIER_SPECS = [
   // Staircase top newel pillars (map.js: x = ±3.48, finial top y = 3.27, z = 1.05)
   { x: -3.48, y: 3.27, z: 1.05, pedestalH: 0.0, scale: 0.96, phase: 0.0 },
@@ -29,7 +30,7 @@ const BRAZIER_SPECS = [
   // Staircase bottom newel pillars (map.js: x = ±3.48, finial top y = 1.47, z = 6.30)
   { x: -3.48, y: 1.47, z: 6.30, pedestalH: 0.0, scale: 1.0, phase: 3.1 },
   { x: 3.48, y: 1.47, z: 6.30, pedestalH: 0.0, scale: 1.0, phase: 4.6 },
-  // Keep entrance flanking braziers on stone pedestals (clear of pad_keep at (-5.5, -3.2) & catapult)
+  // Keep entrance flanking braziers on stone pedestals
   { x: -7.25, y: 2.0, z: -5.05, pedestalH: 0.62, scale: 1.04, phase: 2.3 },
   { x: -3.75, y: 2.0, z: -5.05, pedestalH: 0.62, scale: 1.04, phase: 5.2 },
 ];
@@ -43,12 +44,12 @@ const BARREL_SPECS = [
   // Keep left-flank supply cluster (clear of catapult at -9.4, -4.6)
   { x: -8.55, y: 2.0, z: -7.75, scale: 1.0, tiltZ: 0.0, yaw: 0.7 },
   { x: -8.95, y: 2.0, z: -8.45, scale: 0.92, tiltZ: 0.0, yaw: 1.9 },
-  // Rear wall supply stash
+  // Rear wall supply stash (clear of pad_gold_mine at 4.2, -9.8)
   { x: -0.95, y: 2.0, z: -12.75, scale: 0.98, tiltZ: 0.0, yaw: 0.5 },
   { x: 11.45, y: 2.0, z: -12.35, scale: 0.96, tiltZ: 0.0, yaw: 1.4 },
 ];
 
-// 5 Wooden supply crates + 2 medieval weapon racks (spears & royal shields) beside the Keep & rear wall
+// 5 Wooden supply crates + 2 medieval weapon racks (spears & royal shields) beside Keep & rear wall
 const CRATE_SPECS = [
   { x: -2.65, y: 2.0, z: -6.35, sx: 0.92, sy: 0.76, sz: 0.86, yaw: 0.14 },
   { x: -8.45, y: 2.0, z: -6.85, sx: 0.88, sy: 0.72, sz: 0.88, yaw: -0.18 },
@@ -66,13 +67,13 @@ const WEAPON_RACK_SPECS = [
 
 // 14 Low-poly faceted cliff boulders hugging cliff bases, valley flanks & rear escarpment
 const BOULDER_SPECS = [
-  // Along front cliff retaining base (y = 0 valley edge, clear of stairs & bastion fronts)
+  // Along front cliff retaining base (y = 0 valley edge, clear of stairs, bastion fronts & frost tower)
   { x: -13.1, z: 3.1, sx: 1.35, sy: 0.95, sz: 1.15, rx: 0.2, ry: 0.5, rz: 0.1, color: 0x8a6d5b },
   { x: -10.6, z: 2.7, sx: 0.92, sy: 0.68, sz: 0.88, rx: -0.1, ry: 1.2, rz: 0.2, color: 0x775c4b },
   { x: -8.6, z: 2.6, sx: 0.74, sy: 0.55, sz: 0.72, rx: 0.3, ry: 2.1, rz: -0.1, color: 0x997a65 },
-  { x: 9.0, z: 2.65, sx: 0.82, sy: 0.58, sz: 0.78, rx: 0.15, ry: 0.9, rz: 0.2, color: 0x8c6f5c },
-  { x: 11.2, z: 2.95, sx: 1.18, sy: 0.82, sz: 1.02, rx: -0.2, ry: 2.6, rz: 0.1, color: 0x735848 },
-  { x: 13.6, z: 3.4, sx: 1.42, sy: 1.02, sz: 1.22, rx: 0.1, ry: 1.7, rz: -0.2, color: 0x8a6d5b },
+  { x: 9.0, z: 2.75, sx: 0.82, sy: 0.58, sz: 0.78, rx: 0.15, ry: 0.9, rz: 0.2, color: 0x8c6f5c },
+  { x: 11.4, z: 3.05, sx: 1.18, sy: 0.82, sz: 1.02, rx: -0.2, ry: 2.6, rz: 0.1, color: 0x735848 },
+  { x: 13.7, z: 3.45, sx: 1.42, sy: 1.02, sz: 1.22, rx: 0.1, ry: 1.7, rz: -0.2, color: 0x8a6d5b },
   // Left canyon valley flank (outside playable walk margin x <= -15.6)
   { x: -16.8, z: 9.4, sx: 1.45, sy: 1.05, sz: 1.25, rx: 0.25, ry: 0.4, rz: 0.15, color: 0x755a4a },
   { x: -17.4, z: 14.8, sx: 1.28, sy: 0.88, sz: 1.38, rx: -0.15, ry: 1.9, rz: 0.2, color: 0x8f715e },
@@ -81,10 +82,54 @@ const BOULDER_SPECS = [
   { x: 16.9, z: 9.2, sx: 1.38, sy: 0.96, sz: 1.22, rx: 0.2, ry: 2.2, rz: -0.15, color: 0x785d4c },
   { x: 17.5, z: 15.6, sx: 1.48, sy: 1.05, sz: 1.30, rx: -0.2, ry: 0.8, rz: 0.1, color: 0x8b6e5b },
   { x: 17.2, z: 22.4, sx: 1.32, sy: 0.92, sz: 1.24, rx: 0.15, ry: 1.5, rz: 0.25, color: 0x6f5647 },
-  // Rear plateau cliff-edge rocks tucked against rear retaining wall
-  { x: 5.8, z: -13.15, sx: 0.82, sy: 0.56, sz: 0.68, rx: 0.1, ry: 0.7, rz: 0.1, color: 0x9b7c67 },
+  // Rear plateau cliff-edge rocks tucked against rear retaining wall (clear of pad_gold_mine)
+  { x: 6.4, z: -13.15, sx: 0.82, sy: 0.56, sz: 0.68, rx: 0.1, ry: 0.7, rz: 0.1, color: 0x9b7c67 },
   { x: -12.35, z: -12.95, sx: 0.90, sy: 0.64, sz: 0.76, rx: -0.1, ry: 2.3, rz: 0.15, color: 0x846755 },
 ];
+
+// 12 Stylized Mediterranean Cypresses (slender emerald spires on canyon terraces & cliff cheeks)
+// All coordinates verified >= 2.0 units clear of map.js trees and >= 3.2 units clear of all 10 build pads!
+const CYPRESS_SPECS = [
+  // Rear canyon terraces framing the Keep & sunlit horizon
+  { x: -9.2, y: 6.2, z: -15.4, sx: 1.08, sy: 1.18, ry: 0.4 },
+  { x: -5.4, y: 7.0, z: -16.1, sx: 1.16, sy: 1.28, ry: 1.3 },
+  { x: 1.4, y: 6.4, z: -15.8, sx: 1.12, sy: 1.24, ry: 2.1 },
+  { x: 8.8, y: 6.8, z: -15.5, sx: 1.10, sy: 1.20, ry: 0.9 },
+  { x: 15.2, y: 6.0, z: -15.0, sx: 1.04, sy: 1.14, ry: 2.7 },
+  // Left canyon wall & front escarpment cheek
+  { x: -15.5, y: 5.2, z: -11.4, sx: 1.02, sy: 1.12, ry: 0.2 },
+  { x: -15.6, y: 4.8, z: -4.0, sx: 1.06, sy: 1.16, ry: 1.8 },
+  { x: -13.2, y: 1.28, z: 2.25, sx: 0.92, sy: 0.98, ry: 0.7 },
+  // Right canyon wall & front escarpment cheek (cleanly below & outside pad_frost_tower)
+  { x: 15.5, y: 5.3, z: -11.6, sx: 1.04, sy: 1.14, ry: 2.4 },
+  { x: 15.6, y: 4.7, z: -3.6, sx: 1.05, sy: 1.15, ry: 0.5 },
+  { x: 13.35, y: 1.28, z: 2.35, sx: 0.92, sy: 0.96, ry: 1.6 },
+  // Left lower valley cliff overlook
+  { x: -19.5, y: 3.25, z: 12.6, sx: 1.02, sy: 1.10, ry: 2.9 },
+];
+
+// 12 Tiered Mediterranean Pines (rich layered #2C6B3F / #3E8A4D evergreens framing canyon rims)
+const PINE_SPECS = [
+  // Rear canyon upper mesas
+  { x: -14.6, y: 6.0, z: -16.6, sx: 1.12, sy: 1.16, ry: 0.6 },
+  { x: -7.6, y: 7.0, z: -17.6, sx: 1.18, sy: 1.22, ry: 1.9 },
+  { x: -0.4, y: 6.4, z: -17.4, sx: 1.15, sy: 1.18, ry: 2.8 },
+  { x: 3.8, y: 6.0, z: -16.2, sx: 1.06, sy: 1.10, ry: 0.3 },
+  { x: 10.6, y: 6.8, z: -17.4, sx: 1.14, sy: 1.18, ry: 1.4 },
+  // Left canyon flank & cliff drop-off
+  { x: -17.4, y: 5.3, z: -9.2, sx: 1.05, sy: 1.08, ry: 2.2 },
+  { x: -15.6, y: 3.85, z: 3.4, sx: 1.04, sy: 1.06, ry: 0.9 },
+  { x: -16.0, y: 1.62, z: 6.8, sx: 0.96, sy: 0.98, ry: 1.7 },
+  // Right canyon flank & valley rim
+  { x: 15.6, y: 3.75, z: 3.6, sx: 1.04, sy: 1.06, ry: 2.5 },
+  { x: 16.0, y: 1.62, z: 6.9, sx: 0.96, sy: 0.98, ry: 0.4 },
+  { x: 19.6, y: 3.15, z: 12.8, sx: 1.08, sy: 1.10, ry: 1.2 },
+  { x: -20.4, y: 2.85, z: 21.8, sx: 1.12, sy: 1.14, ry: 2.1 },
+];
+
+const SPARKS_PER_BRAZIER = 4; // 6 braziers * 4 = 24 live rising orange sparks
+const TOTAL_SPARKS = BRAZIER_SPECS.length * SPARKS_PER_BRAZIER;
+const TOTAL_SUN_MOTES = 20;
 
 /**
  * Merges static transformed geometries with per-part vertex colors into 1 lean BufferGeometry.
@@ -232,9 +277,6 @@ function buildAnimatedBannersMesh(specs, material) {
   // Precompute per-banner transform basis so update(dt) is pure scalar math (0 allocations!)
   const clothMeta = [];
 
-  // Quad vertex layout for each vertical band r in [0..SEG_Y-1]:
-  //   top-left (x=-W/2, row=r), top-right (+W/2, r), bot-left (-W/2, r+1), bot-right (+W/2, r+1)
-  //   Tri 1: TL, BL, TR; Tri 2: TR, BL, BR
   let vCursor = 0;
   for (let i = 0; i < specs.length; i++) {
     const sp = specs[i];
@@ -319,7 +361,6 @@ function buildAnimatedBannersMesh(specs, material) {
   mesh.receiveShadow = false;
   mesh.frustumCulled = false;
 
-  // Row lookup factors for the 6 vertices per band (0 = top of band, 1 = bottom of band)
   const rowOffsets = [0, 1, 0, 0, 1, 1];
   const sideSign = [-1, -1, 1, 1, -1, 1];
 
@@ -346,7 +387,6 @@ function buildAnimatedBannersMesh(specs, material) {
                 t *
                 s;
 
-          // Subtle lateral breeze flutter
           const swayX = t === 0 ? 0 : Math.cos(time * 2.1 + m.phase - row * 0.7) * 0.04 * t * s;
           const yLift = t === 0 ? 0 : Math.abs(wave) * 0.14;
 
@@ -371,7 +411,6 @@ function buildCratesAndWeaponRacksGeometry() {
   const parts = [];
   const C_WOOD_MAIN = 0x9b683b;
   const C_WOOD_DARK = 0x6b4527;
-  const C_IRON = 0x3b404a;
   const C_STEEL = 0xc9d2de;
   const C_ROYAL_BLUE = 0x1d6ff2;
   const C_GOLD = 0xffd23f;
@@ -379,7 +418,6 @@ function buildCratesAndWeaponRacksGeometry() {
   // 5 Wooden Supply Crates (each 24 tris -> 120 tris total)
   for (let i = 0; i < CRATE_SPECS.length; i++) {
     const c = CRATE_SPECS[i];
-    // Crate body
     parts.push({
       geo: new THREE.BoxGeometry(c.sx, c.sy, c.sz),
       x: c.x,
@@ -388,7 +426,6 @@ function buildCratesAndWeaponRacksGeometry() {
       ry: c.yaw,
       color: C_WOOD_MAIN,
     });
-    // Slightly overhanging banded timber lid
     parts.push({
       geo: new THREE.BoxGeometry(c.sx * 1.07, c.sy * 0.16, c.sz * 1.07),
       x: c.x,
@@ -399,7 +436,7 @@ function buildCratesAndWeaponRacksGeometry() {
     });
   }
 
-  // 2 Medieval Weapon Racks with upright iron spears & leaning royal shields (~96 tris total)
+  // 2 Medieval Weapon Racks with upright iron spears & leaning royal shields
   for (let i = 0; i < WEAPON_RACK_SPECS.length; i++) {
     const r = WEAPON_RACK_SPECS[i];
     const cosY = Math.cos(r.yaw);
@@ -417,11 +454,9 @@ function buildCratesAndWeaponRacksGeometry() {
       });
     };
 
-    // Timber weapon rack frame (1 base + 1 horizontal bar = 24 tris)
     place(0, 0.10, 0, new THREE.BoxGeometry(1.45, 0.20, 0.44), C_WOOD_DARK);
     place(0, 0.78, -0.06, new THREE.BoxGeometry(1.40, 0.10, 0.10), C_WOOD_MAIN);
 
-    // 3 Upright medieval spears (open-ended 4-sided shaft + 4-sided steel spearhead = 12 tris each)
     const spearXs = [-0.46, 0.0, 0.46];
     for (let s = 0; s < spearXs.length; s++) {
       const sx = spearXs[s];
@@ -429,12 +464,45 @@ function buildCratesAndWeaponRacksGeometry() {
       place(sx, 1.90, 0.0, new THREE.ConeGeometry(0.09, 0.34, 4, 1, true), C_STEEL, 0.06, 0, (s - 1) * 0.04);
     }
 
-    // Royal blue kite shield leaning against the weapon rack (12 tris + open gold boss 4 tris -> 16 tris)
     place(0.18, 0.56, 0.24, new THREE.BoxGeometry(0.56, 0.74, 0.08), C_ROYAL_BLUE, -0.26, 0.18, 0);
     place(0.18, 0.58, 0.29, new THREE.ConeGeometry(0.11, 0.10, 4, 1, true), C_GOLD, Math.PI * 0.5 - 0.26, 0.18, 0);
   }
 
   return mergeColoredParts(parts);
+}
+
+/**
+ * Stylized Mediterranean Cypress (26 tris/tree): tapered cedar trunk + 3 stacked slender emerald cones.
+ */
+function buildCypressGeometry() {
+  return mergeColoredParts([
+    // Embedded cedar trunk (8 tris)
+    { geo: new THREE.CylinderGeometry(0.10, 0.17, 1.15, 4, 1, true), y: 0.35, color: 0x5c3e2a },
+    // Lower deep Mediterranean cypress foliage tier (#255E36, 6 tris)
+    { geo: new THREE.ConeGeometry(0.52, 1.65, 6, 1, true), y: 1.48, color: 0x255e36 },
+    // Mid rich emerald foliage tier (#2C6B3F, 6 tris)
+    { geo: new THREE.ConeGeometry(0.42, 1.80, 6, 1, true), y: 2.38, ry: 0.52, color: 0x2c6b3f },
+    // Sunlit upper cypress spire (#3E8A4D, 6 tris)
+    { geo: new THREE.ConeGeometry(0.27, 1.48, 6, 1, true), y: 3.38, ry: 1.04, color: 0x3e8a4d },
+  ]);
+}
+
+/**
+ * Stylized Tiered Mediterranean Pine (32 tris/tree): sturdy trunk + 4 broad layered pine needle tiers.
+ */
+function buildTieredPineGeometry() {
+  return mergeColoredParts([
+    // Sturdy cedar trunk embedded below terrace top (8 tris)
+    { geo: new THREE.CylinderGeometry(0.13, 0.22, 1.35, 4, 1, true), y: 0.42, color: 0x64432d },
+    // Broad lower shaded bough tier (#245B35, 6 tris)
+    { geo: new THREE.ConeGeometry(1.18, 1.24, 6, 1, true), y: 1.46, color: 0x245b35 },
+    // Middle lush pine tier (#2C6B3F, 6 tris)
+    { geo: new THREE.ConeGeometry(0.92, 1.18, 6, 1, true), y: 2.18, ry: 0.52, color: 0x2c6b3f },
+    // Upper sunlit pine tier (#3E8A4D, 6 tris)
+    { geo: new THREE.ConeGeometry(0.64, 1.02, 6, 1, true), y: 2.84, ry: 1.04, color: 0x3e8a4d },
+    // Warm sunlit pine crown tuft (#4D9B58, 6 tris)
+    { geo: new THREE.ConeGeometry(0.35, 0.68, 6, 1, true), y: 3.38, ry: 1.56, color: 0x4d9b58 },
+  ]);
 }
 
 export function createMapProps({ scene, map } = {}) {
@@ -473,23 +541,27 @@ export function createMapProps({ scene, map } = {}) {
     return new THREE.Matrix4().compose(_pos, _quat, _scale);
   };
 
+  const vertexLambertMat = trackMat(
+    new THREE.MeshLambertMaterial({
+      vertexColors: true,
+    })
+  );
+  const foliageLambertMat = trackMat(
+    new THREE.MeshLambertMaterial({
+      vertexColors: true,
+      flatShading: true,
+    })
+  );
+
   // =========================================================================
   // 1. ROYAL CITADEL BANNERS (10 Flagpoles InstancedMesh + 1 Dynamic Cloth Mesh)
   // =========================================================================
   const poleGeo = trackGeo(
     mergeColoredParts([
-      // Tapered timber pole (8 tris, open-ended 4-sided shaft seated in parapet/finial)
       { geo: new THREE.CylinderGeometry(0.055, 0.07, 2.58, 4, 1, true), y: 1.29, ry: Math.PI * 0.25, color: 0x6b472b },
-      // Horizontal banner crossbar (8 tris)
       { geo: new THREE.CylinderGeometry(0.045, 0.045, 0.86, 4, 1, true), y: 2.48, z: 0.07, rz: Math.PI * 0.5, color: 0x8a5d36 },
-      // Golden spearhead finial (4 tris, open-ended 4-sided pyramid)
       { geo: new THREE.ConeGeometry(0.11, 0.30, 4, 1, true), y: 2.71, color: 0xffd23f },
     ])
-  );
-  const vertexLambertMat = trackMat(
-    new THREE.MeshLambertMaterial({
-      vertexColors: true,
-    })
   );
 
   const polesMesh = new THREE.InstancedMesh(poleGeo, vertexLambertMat, BANNER_SPECS.length);
@@ -518,21 +590,16 @@ export function createMapProps({ scene, map } = {}) {
   group.add(animatedBanners.mesh);
 
   // =========================================================================
-  // 2. MEDIEVAL FLICKERING IRON BRAZIERS (6 Braziers, ZERO PointLights!)
+  // 2. MEDIEVAL FLICKERING IRON BRAZIERS + 24 LIVE RISING SPARKS (ZERO PointLights!)
   // =========================================================================
-  // Wrought-iron brazier bowl + base + glowing coal core (25 tris per instance * 6 = 150 tris)
   const brazierBodyGeo = trackGeo(
     mergeColoredParts([
-      // Iron pedestal neck (10 tris, open-ended 5-sided cylinder)
       { geo: new THREE.CylinderGeometry(0.11, 0.20, 0.28, 5, 1, true), y: 0.14, color: 0x2d3038 },
-      // Flared wrought-iron fire basin (10 tris, open-ended 5-sided cylinder)
       { geo: new THREE.CylinderGeometry(0.38, 0.22, 0.26, 5, 1, true), y: 0.38, color: 0x383d48 },
-      // Glowing ember bed top disc (5 tris, zero unseen bottom faces)
       { geo: new THREE.CircleGeometry(0.34, 5), y: 0.49, rx: -Math.PI * 0.5, color: 0xd94414 },
     ])
   );
 
-  // Include optional stone plinths for the 2 standing Keep-entrance braziers inside 1 tiny static mesh (24 tris)
   const plinthParts = [];
   for (let i = 0; i < BRAZIER_SPECS.length; i++) {
     const br = BRAZIER_SPECS[i];
@@ -568,7 +635,6 @@ export function createMapProps({ scene, map } = {}) {
   brazierBodiesMesh.instanceMatrix.needsUpdate = true;
   group.add(brazierBodiesMesh);
 
-  // Flickering fire tongues: outer orange cone (5 tris) + inner yellow core (4 tris) + soft warm aura (8 tris)
   const flameOuterGeo = trackGeo(new THREE.ConeGeometry(0.25, 0.64, 5, 1, true));
   flameOuterGeo.translate(0, 0.32, 0);
   const flameOuterMat = trackMat(
@@ -616,10 +682,93 @@ export function createMapProps({ scene, map } = {}) {
   flameGlowMesh.frustumCulled = false;
   group.add(flameGlowMesh);
 
+  // 24 Live Rising Orange Brazier Sparks (4 tris * 24 = 96 tris, 1 draw call, zero-GC!)
+  const sparkGeo = trackGeo(new THREE.TetrahedronGeometry(0.068, 0));
+  const sparkMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+    })
+  );
+  const sparksMesh = new THREE.InstancedMesh(sparkGeo, sparkMat, TOTAL_SPARKS);
+  sparksMesh.name = 'BrazierRisingSparks';
+  sparksMesh.castShadow = false;
+  sparksMesh.receiveShadow = false;
+  sparksMesh.frustumCulled = false;
+
+  const sparkMeta = [];
+  const sparkPalette = [0xff8c1a, 0xffd23f, 0xff5a12, 0xfff094];
+  for (let b = 0; b < BRAZIER_SPECS.length; b++) {
+    const br = BRAZIER_SPECS[b];
+    const s = br.scale || 1.0;
+    const baseY = br.y + br.pedestalH + 0.54 * s;
+    for (let k = 0; k < SPARKS_PER_BRAZIER; k++) {
+      const idx = b * SPARKS_PER_BRAZIER + k;
+      sparkMeta.push({
+        x: br.x,
+        y: baseY,
+        z: br.z,
+        scale: s,
+        offset: (k / SPARKS_PER_BRAZIER) + ((b * 0.17) % 1),
+        speed: 0.56 + ((b * 3 + k * 7) % 5) * 0.09,
+        riseH: 1.85 + ((b + k * 2) % 4) * 0.28,
+        swirlR: 0.18 + ((b * 5 + k) % 3) * 0.07,
+        phase: br.phase + k * 1.57,
+      });
+      _color.setHex(sparkPalette[idx % sparkPalette.length]);
+      sparksMesh.setColorAt(idx, _color);
+    }
+  }
+  if (sparksMesh.instanceColor) {
+    sparksMesh.instanceColor.needsUpdate = true;
+  }
+  group.add(sparksMesh);
+
   // =========================================================================
-  // 3. WOODEN BARRELS + WEAPON SUPPLY CRATES & RACKS NEAR THE KEEP
+  // 3. 20 FLOATING GOLDEN SUN MOTES DRIFTING ABOVE COURTYARD (160 tris, 1 draw call)
   // =========================================================================
-  // Low-poly 6-sided oak barrel with top lid & 2 iron hoops (42 tris * 7 = 294 tris, no unseen floor face)
+  const sunMoteGeo = trackGeo(new THREE.OctahedronGeometry(0.072, 0));
+  const sunMoteMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xffe494,
+      transparent: true,
+      opacity: 0.52,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  const sunMotesMesh = new THREE.InstancedMesh(sunMoteGeo, sunMoteMat, TOTAL_SUN_MOTES);
+  sunMotesMesh.name = 'CourtyardGoldenSunMotes';
+  sunMotesMesh.castShadow = false;
+  sunMotesMesh.receiveShadow = false;
+  sunMotesMesh.frustumCulled = false;
+
+  const sunMoteMeta = [];
+  for (let i = 0; i < TOTAL_SUN_MOTES; i++) {
+    // Deterministic golden-angle spread across warm sunlit upper courtyard & staircase air
+    const golden = i * 2.3999632;
+    const frac = (i + 0.5) / TOTAL_SUN_MOTES;
+    const bx = Math.cos(golden) * (2.5 + 9.2 * Math.sqrt(frac));
+    const bz = -5.2 + Math.sin(golden) * (2.2 + 6.4 * Math.sqrt(frac));
+    const by = 3.4 + ((i * 1.37) % 4.1);
+    sunMoteMeta.push({
+      x: Math.max(-11.8, Math.min(11.8, bx)),
+      y: by,
+      z: Math.max(-12.2, Math.min(2.8, bz)),
+      ampX: 0.45 + (i % 4) * 0.18,
+      ampY: 0.30 + (i % 3) * 0.14,
+      ampZ: 0.40 + ((i * 3) % 4) * 0.16,
+      freqX: 0.42 + (i % 5) * 0.08,
+      freqY: 0.65 + (i % 4) * 0.11,
+      freqZ: 0.38 + ((i * 2) % 5) * 0.07,
+      phase: i * 1.13,
+      baseScale: 0.68 + (i % 4) * 0.16,
+    });
+  }
+  group.add(sunMotesMesh);
+
+  // =========================================================================
+  // 4. WOODEN BARRELS + WEAPON SUPPLY CRATES & RACKS NEAR THE KEEP
+  // =========================================================================
   const barrelGeo = trackGeo(
     mergeColoredParts([
       { geo: new THREE.CylinderGeometry(0.31, 0.29, 0.76, 6, 1, true), y: 0.38, color: 0x8e5b32 },
@@ -641,7 +790,6 @@ export function createMapProps({ scene, map } = {}) {
   barrelsMesh.instanceMatrix.needsUpdate = true;
   group.add(barrelsMesh);
 
-  // Merged wooden weapon crates + medieval spear/shield racks (1 static draw call, ~216 tris)
   const cratesAndRacksGeo = trackGeo(buildCratesAndWeaponRacksGeometry());
   const cratesAndRacksMesh = new THREE.Mesh(cratesAndRacksGeo, vertexLambertMat);
   cratesAndRacksMesh.name = 'CitadelWeaponCratesAndRacks';
@@ -650,7 +798,7 @@ export function createMapProps({ scene, map } = {}) {
   group.add(cratesAndRacksMesh);
 
   // =========================================================================
-  // 4. SCULPTED LOW-POLY CLIFF BOULDERS ALONG ESCARPMENT (20 tris * 14 = 280 tris)
+  // 5. SCULPTED LOW-POLY CLIFF BOULDERS ALONG ESCARPMENT (20 tris * 14 = 280 tris)
   // =========================================================================
   const boulderGeo = trackGeo(new THREE.IcosahedronGeometry(1.0, 0));
   const boulderMat = trackMat(
@@ -676,7 +824,6 @@ export function createMapProps({ scene, map } = {}) {
   for (let i = 0; i < BOULDER_SPECS.length; i++) {
     const r = BOULDER_SPECS[i];
     const groundY = sampleGroundY(r.x, r.z);
-    // Embed boulder base slightly into earth/sandstone so zero boulders ever float
     const centerY = groundY + r.sy * 0.42;
     bouldersMesh.setMatrixAt(i, composeMat(r.x, centerY, r.z, r.sx, r.sy, r.sz, r.rx, r.ry, r.rz));
     _color.setHex(r.color);
@@ -688,23 +835,51 @@ export function createMapProps({ scene, map } = {}) {
   }
   group.add(bouldersMesh);
 
+  // =========================================================================
+  // 6. MEDITERRANEAN CYPRESSES (12) & TIERED PINES (12) ALONG CANYON TERRACES
+  // =========================================================================
+  const cypressGeo = trackGeo(buildCypressGeometry());
+  const cypressMesh = new THREE.InstancedMesh(cypressGeo, foliageLambertMat, CYPRESS_SPECS.length);
+  cypressMesh.name = 'MediterraneanCypresses';
+  cypressMesh.castShadow = false;
+  cypressMesh.receiveShadow = false;
+  cypressMesh.frustumCulled = false;
+  for (let i = 0; i < CYPRESS_SPECS.length; i++) {
+    const t = CYPRESS_SPECS[i];
+    cypressMesh.setMatrixAt(i, composeMat(t.x, t.y, t.z, t.sx, t.sy, t.sx, 0, t.ry, 0));
+  }
+  cypressMesh.instanceMatrix.needsUpdate = true;
+  group.add(cypressMesh);
+
+  const pineGeo = trackGeo(buildTieredPineGeometry());
+  const pineMesh = new THREE.InstancedMesh(pineGeo, foliageLambertMat, PINE_SPECS.length);
+  pineMesh.name = 'MediterraneanTieredPines';
+  pineMesh.castShadow = false;
+  pineMesh.receiveShadow = false;
+  pineMesh.frustumCulled = false;
+  for (let i = 0; i < PINE_SPECS.length; i++) {
+    const t = PINE_SPECS[i];
+    pineMesh.setMatrixAt(i, composeMat(t.x, t.y, t.z, t.sx, t.sy, t.sx, 0, t.ry, 0));
+  }
+  pineMesh.instanceMatrix.needsUpdate = true;
+  group.add(pineMesh);
+
   if (scene && typeof scene.add === 'function') {
     scene.add(group);
   }
 
   // =========================================================================
-  // 5. LIGHTWEIGHT ANIMATION LOOP (Banners Breeze + Brazier Flame Flicker)
+  // 7. ZERO-GC ANIMATION LOOP (Banners, Braziers, Rising Sparks & Sun Motes)
   // =========================================================================
   let elapsed = 0;
 
-  function updateBraziers(time) {
+  function updateBraziersAndSparks(time) {
     for (let i = 0; i < BRAZIER_SPECS.length; i++) {
       const br = BRAZIER_SPECS[i];
       const s = br.scale || 1.0;
       const p = br.phase;
       const fireBaseY = br.y + br.pedestalH + 0.49 * s;
 
-      // Multi-harmonic medieval fire flicker (organic, zero random jitter allocations)
       const f1 = Math.sin(time * 9.8 + p);
       const f2 = Math.sin(time * 16.4 + p * 1.9);
       const f3 = Math.cos(time * 6.3 + p * 0.7);
@@ -722,7 +897,6 @@ export function createMapProps({ scene, map } = {}) {
       _mat4.compose(_pos, _quat, _scale);
       flameOuterMesh.setMatrixAt(i, _mat4);
 
-      // Inner bright yellow flame core (faster out-of-phase flicker)
       const coreSy = s * (0.92 + f2 * 0.16 - f1 * 0.06);
       const coreSxz = s * (0.95 + f1 * 0.08);
       _pos.set(br.x, fireBaseY + 0.02 * s, br.z);
@@ -732,7 +906,6 @@ export function createMapProps({ scene, map } = {}) {
       _mat4.compose(_pos, _quat, _scale);
       flameCoreMesh.setMatrixAt(i, _mat4);
 
-      // Soft warm glow halo pulsing above the fire bowl (cheap PointLight substitute)
       const glowScale = s * (0.95 + f1 * 0.12 + f2 * 0.06);
       _pos.set(br.x, fireBaseY + 0.28 * s, br.z);
       _euler.set(0, spinY * 0.5, 0);
@@ -745,6 +918,47 @@ export function createMapProps({ scene, map } = {}) {
     flameOuterMesh.instanceMatrix.needsUpdate = true;
     flameCoreMesh.instanceMatrix.needsUpdate = true;
     flameGlowMesh.instanceMatrix.needsUpdate = true;
+
+    // 24 Rising orange sparks swirling upward from the 6 braziers
+    for (let i = 0; i < TOTAL_SPARKS; i++) {
+      const sp = sparkMeta[i];
+      const lifeT = (time * sp.speed + sp.offset) % 1.0;
+      const arch = Math.sin(lifeT * Math.PI); // 0 at launch -> 1 mid-air -> 0 at fadeout
+      const spiralAngle = lifeT * 6.8 + sp.phase;
+      const driftR = sp.swirlR * (0.35 + lifeT * 1.15);
+
+      const sx = sp.x + Math.cos(spiralAngle) * driftR;
+      const sy = sp.y + lifeT * sp.riseH * sp.scale;
+      const sz = sp.z + Math.sin(spiralAngle) * driftR;
+      const sc = sp.scale * (0.35 + 0.95 * arch);
+
+      _pos.set(sx, sy, sz);
+      _euler.set(time * 4.2 + sp.phase, time * 5.6 + sp.phase, time * 3.1);
+      _quat.setFromEuler(_euler);
+      _scale.set(sc, sc * 1.35, sc);
+      _mat4.compose(_pos, _quat, _scale);
+      sparksMesh.setMatrixAt(i, _mat4);
+    }
+    sparksMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  function updateSunMotes(time) {
+    for (let i = 0; i < TOTAL_SUN_MOTES; i++) {
+      const m = sunMoteMeta[i];
+      const mx = m.x + Math.sin(time * m.freqX + m.phase) * m.ampX;
+      const my = m.y + Math.sin(time * m.freqY + m.phase * 1.3) * m.ampY;
+      const mz = m.z + Math.cos(time * m.freqZ + m.phase * 0.8) * m.ampZ;
+      const shimmer = 0.52 + 0.48 * Math.sin(time * 1.9 + m.phase * 2.1);
+      const sc = m.baseScale * shimmer;
+
+      _pos.set(mx, my, mz);
+      _euler.set(time * 0.7 + m.phase, time * 1.1 + m.phase, 0);
+      _quat.setFromEuler(_euler);
+      _scale.set(sc, sc, sc);
+      _mat4.compose(_pos, _quat, _scale);
+      sunMotesMesh.setMatrixAt(i, _mat4);
+    }
+    sunMotesMesh.instanceMatrix.needsUpdate = true;
   }
 
   function update(dt) {
@@ -752,13 +966,15 @@ export function createMapProps({ scene, map } = {}) {
     elapsed += safeDt;
 
     animatedBanners.animate(elapsed);
-    updateBraziers(elapsed);
+    updateBraziersAndSparks(elapsed);
+    updateSunMotes(elapsed);
   }
 
   function reset() {
     elapsed = 0;
     animatedBanners.animate(0);
-    updateBraziers(0);
+    updateBraziersAndSparks(0);
+    updateSunMotes(0);
   }
 
   function dispose() {
@@ -781,7 +997,8 @@ export function createMapProps({ scene, map } = {}) {
 
   // Initialize starting poses on frame 0 so static menu screen already looks alive
   animatedBanners.animate(0);
-  updateBraziers(0);
+  updateBraziersAndSparks(0);
+  updateSunMotes(0);
 
   return {
     group,
