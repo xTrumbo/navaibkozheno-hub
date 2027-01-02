@@ -483,15 +483,16 @@ DEFAULT_LIVE_SHOT_DIRS = [
 def build_card_from_live_shots(
     shot1_path: Path,
     shot2_path: Path,
-    crop1_y: tuple[float, float] = (0.145, 0.705),
-    crop2_y: tuple[float, float] = (0.310, 0.875),
+    crop1_y: tuple[float, float] = (0.185, 0.655),
+    crop2_y: tuple[float, float] = (0.432, 0.890),
 ) -> Path:
     """
     Composite 2 live 3D Throne Rush v2 screenshots into an angled diagonal Acid-Lime (#C6FF2E)
     split showcase card (960x540), matching card_bridge_rush.png's visual language.
-    Default crops isolate pure 3D gameplay with zero HUD chrome and zero floating text clutter:
-      - shot1 (left):  Keep w/ crown & smoke + Warhorse King on Royal Mosaic + Gold Mine + Oil Trap flames + scarlet sea
-      - shot2 (right): Wave 7 sunset siege + falling Meteor + Colossal Tier 4 Emperor w/ twin cleavers + Frost ring + 3x3 tower
+    Default crops match the ~1:1 pane aspect ratio (46.2% of 9:19.5 phone height) so crop_fill
+    never clips off the Emperor Boss or Keep, with zero HUD chrome and zero floating text clutter:
+      - shot1 (left):  Keep w/ crown & awning + Warhorse King on Royal Mosaic + Barricade + Oil Trap flames
+      - shot2 (right): Full Tier 4 Colossal Emperor (golden crown + full crimson torso + twin cleavers) + scarlet sea + frost ring + 3x3 tower
     """
     S = SCALE
     im1 = ImageEnhance.Color(ImageEnhance.Contrast(Image.open(shot1_path).convert("RGB")).enhance(1.06)).enhance(1.08)
@@ -507,18 +508,20 @@ def build_card_from_live_shots(
             return (int(iw * x_range[0]), int(ih * y_range[0]), int(iw * x_range[1]), int(ih * y_range[1]))
         return (0, int(ih * 0.06), iw, ih)
 
-    pane_w = int(W * 0.56)
-    left_img = crop_fill(im1, make_box(im1, crop1_y, (0.0, 0.96)), pane_w, H).convert("RGBA")
-    right_img = crop_fill(im2, make_box(im2, crop2_y, (0.0, 1.0)), pane_w, H).convert("RGBA")
+    x_top = int(W * 0.515)
+    x_bot = int(W * 0.455)
+
+    left_pane_w = x_top
+    right_pane_w = W - x_bot
+    left_img = crop_fill(im1, make_box(im1, crop1_y, (0.0, 0.96)), left_pane_w, H).convert("RGBA")
+    right_img = crop_fill(im2, make_box(im2, crop2_y, (0.0, 1.0)), right_pane_w, H).convert("RGBA")
 
     left_full = Image.new("RGBA", (W, H), (*BG_DARK, 255))
     left_full.paste(left_img, (0, 0))
 
     right_full = Image.new("RGBA", (W, H), (*BG_DARK, 255))
-    right_full.paste(right_img, (W - pane_w, 0))
+    right_full.paste(right_img, (x_bot, 0))
 
-    x_top = int(W * 0.535)
-    x_bot = int(W * 0.465)
     right_mask = Image.new("L", (W, H), 0)
     ImageDraw.Draw(right_mask).polygon([(x_top, 0), (W, 0), (W, H), (x_bot, H)], fill=255)
 
